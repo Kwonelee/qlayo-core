@@ -36,10 +36,23 @@ export const normalizeAzimuth=(degrees:number)=>((degrees%360)+360)%360;
 /** Direction facing out from an actual roof edge, in roof-local degrees. */
 export function roofEdgeAzimuth(roof:Footprint,index:number){
  const outline=roof.outline;
- if(!outline)return index*90;
+ if(!outline)return normalizeAzimuth(index*90);
+ if(!Number.isInteger(index)||index<0||index>=outline.length)return 180;
  const a=outline[index],b=outline[(index+1)%outline.length];
  const bearing=Math.atan2(b.z-a.z,b.x-a.x)*180/Math.PI;
  return normalizeAzimuth(bearing+(signedArea(outline)<0?180:0));
+}
+/** Resolve the active roof edge index for edge-aligned layouts (explicit roofEdge or matching legacy direction). */
+export function resolvedRoofEdge(o:LayoutOptions,roof:Footprint):number|undefined{
+ if(o.azimuth!==undefined)return undefined;
+ const edgeCount=roof.outline?.length??4;
+ if(o.roofEdge!==undefined)return Number.isInteger(o.roofEdge)&&o.roofEdge>=0&&o.roofEdge<edgeCount?o.roofEdge:undefined;
+ const target=normalizeAzimuth(180+90*layoutDirection(o));
+ for(let index=0;index<edgeCount;index++){
+  const delta=Math.abs(normalizeAzimuth(roofEdgeAzimuth(roof,index)-target+180)-180);
+  if(delta<1e-6)return index;
+ }
+ return undefined;
 }
 export const localLayoutAzimuth=(o:LayoutOptions,roof?:Footprint)=>o.azimuth===undefined
  ? o.roofEdge!==undefined&&roof?roofEdgeAzimuth(roof,o.roofEdge):normalizeAzimuth(180+90*layoutDirection(o))

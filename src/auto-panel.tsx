@@ -1,6 +1,6 @@
 import type {ReactNode} from 'react';
 import {Icon} from './workbench-ui';
-import {DEFAULT_WORKBENCH_ALIGNMENT,layoutAzimuth,normalizeAzimuth,roofEdgeAzimuth,tableSpacing,type LayoutOptions} from './auto-layout';
+import {DEFAULT_WORKBENCH_ALIGNMENT,layoutAzimuth,normalizeAzimuth,resolvedRoofEdge,roofEdgeAzimuth,tableSpacing,type LayoutOptions} from './auto-layout';
 import {NumberProperty} from './number-property';
 import {AngleInput} from './angle-input';
 import {tx} from './i18n';
@@ -9,6 +9,7 @@ import {MAX_FLAT_TABLE_ROWS} from './project-limits';
 import type {Footprint} from './polygon';
 
 type Props={
+ roofId?:string;
  options:LayoutOptions;
  roof:Footprint;
  onChange:(value:LayoutOptions)=>void;
@@ -34,7 +35,7 @@ function ModeSwitch({checked,label,onToggle,offLabel=tx('自动'),onLabel=tx('�
  </button>;
 }
 
-export function AutoPanel({options,roof,onChange,disabled,edge,ridgeEdge,onEdge,onRidgeEdge,onResetEdges,onEditArea}:Props){
+export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,onEdge,onRidgeEdge,onResetEdges,onEditArea}:Props){
  if(options.carport)return null;
  const lightweight=options.module?.kind==='lightweight';
  const rows=options.tableRows??1;
@@ -52,8 +53,9 @@ export function AutoPanel({options,roof,onChange,disabled,edge,ridgeEdge,onEdge,
   label:tx('边 {0}',index<26?String.fromCharCode(65+index):String(index+1)),
  }));
  const distance=(degrees:number)=>Math.abs(normalizeAzimuth(degrees-azimuth+180)-180);
+ const activeEdge=resolvedRoofEdge(options,roof);
  const direction=options.azimuth===undefined
-  ? options.roofEdge!==undefined?`edge:${options.roofEdge}`:edges.find(e=>distance(e.degrees)<1e-6)?.value??'legacy'
+  ? activeEdge!==undefined?`edge:${activeEdge}`:'legacy'
   : directions.find(([value])=>distance(Number(value))<1e-6)?.[0]??'legacy';
  const setDirection=(value:string)=>{
   const edgeDirection=edges.find(edge=>edge.value===value);
@@ -88,7 +90,7 @@ export function AutoPanel({options,roof,onChange,disabled,edge,ridgeEdge,onEdge,
     {!options.pitch&&numeric('tilt',tx('组件倾角'),'slope','°',0,60,.1,options.tilt)}
    </>}
    {lightweight||options.pitch?orientation:<Field icon="module-direction" label={tx('组件朝向')} mode={<ModeSwitch checked={manualAzimuth} label={tx('组件朝向手动模式')} onToggle={setAzimuthMode}/>}>
-    {manualAzimuth?<div className="layout-inline-number"><div className="property-row"><AngleInput label={tx('方位角')} value={azimuth} onCommit={n=>onChange({...options,azimuth:normalizeAzimuth(n)})}/><small>°</small></div></div>
+    {manualAzimuth?<div className="layout-inline-number"><div className="property-row"><AngleInput key={roofId} label={tx('方位角')} value={azimuth} onCommit={n=>onChange({...options,azimuth:normalizeAzimuth(n)})}/><small>°</small></div></div>
       :<select className="layout-direction-select" aria-label={tx('自动朝向')} value={direction} onChange={e=>setDirection(e.target.value)}>
         {direction==='legacy'&&<option value="legacy">{tx('原布置方向')}</option>}
         <optgroup label={tx('地理方向')}>{directions.map(([value,label])=><option key={value} value={value}>{label}</option>)}</optgroup>

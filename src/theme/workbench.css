@@ -251,7 +251,7 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--pv-a
 @media (max-height:800px) and (min-width:701px){
 .editor-float .panel-titlebar{height:32px!important}
 .editor-float .design-tabs button{height:36px!important}
-.editor-float>.shadow-alert{margin:6px 14px!important}
+.editor-float .shadow-alert{margin:6px 14px!important}
 .editor-float .inspector-content{padding-top:8px!important;padding-bottom:8px!important}
 .editor-float .region-context{margin-bottom:10px!important;padding-bottom:10px!important}
 .editor-float .region-section,.editor-float .module-picker{margin-bottom:10px!important;padding-bottom:10px!important}
@@ -276,12 +276,12 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--pv-a
 @media(prefers-reduced-motion:no-preference){.top-actions .save-notice{animation:save-notice-in var(--pv-duration-base) var(--pv-ease-out)}}@keyframes save-notice-in{from{opacity:0;transform:translateY(-4px)}}
 .top-actions:has(.save-notice) [data-tooltip]::after{display:none}
 /* Calm pass (2026-10-28): same features, fewer boxes and lines; space separates groups. */
-.editor-float>.shadow-alert.is-compact{border:0;background:transparent;padding:2px 0}
-.editor-float:not(.is-collapsed)>.shadow-alert.is-compact{margin:8px 16px 0!important}
-.editor-float>.shadow-alert.is-compact summary strong{color:var(--pv-text);font-weight:500}
-.editor-float>.shadow-alert.is-compact :is(.notice-more,p){color:var(--pv-text-secondary)}
-.editor-float>.shadow-alert.is-compact>button{border:0;background:transparent;color:var(--pv-accent);padding:2px 0}
-.editor-float>.shadow-alert.is-compact>button:hover{text-decoration:underline;text-underline-offset:2px}
+.editor-float .shadow-alert.is-compact{border:0;background:transparent;padding:2px 0}
+.editor-float:not(.is-collapsed) .shadow-alert.is-compact{margin:8px 16px 0!important}
+.editor-float .shadow-alert.is-compact summary strong{color:var(--pv-text);font-weight:500}
+.editor-float .shadow-alert.is-compact :is(.notice-more,p){color:var(--pv-text-secondary)}
+.editor-float .shadow-alert.is-compact>button{border:0;background:transparent;color:var(--pv-accent);padding:2px 0}
+.editor-float .shadow-alert.is-compact>button:hover{text-decoration:underline;text-underline-offset:2px}
 .editor-float .region-section,.editor-float .layout-inspector .module-picker{border-bottom:0;padding-bottom:6px}
 .editor-float .region-objects h2 .icon-button{margin-left:auto}
 .editor-float .deliver-output{border-top:0;padding:8px 0}
@@ -703,7 +703,7 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--pv-a
   .history-pill{top:calc(22px + var(--canvas-toolbar-height,40px))}
  }
  @container workbench-viewport (max-width:500px){
-  .workspace-forma .viewport :is(.canvas-rotate-menu,.layout-image-menu){--canvas-history-clearance:48px}
+  .workspace-forma .viewport :is(.display-popover,.canvas-rotate-menu,.layout-image-menu){--canvas-history-clearance:48px}
  }
  @container workbench-viewport (max-width:1000px){
   .workspace-forma .viewport :is(.display-popover,.image-overlay-panel){z-index:21}
@@ -725,37 +725,48 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--pv-a
  .workspace-forma .editor-float.sidebar-drawer.is-collapsed{width:0!important}
  .workspace-forma .viewport .viewport-tools.canvas-island{top:auto;bottom:12px;left:50%;transform:translateX(-50%)}
  .history-pill{top:10px;right:10px}
- .workspace-forma .viewport{--canvas-bottom-inset:12px;--canvas-bottom-offset:68px}
- .workspace-forma .viewport:has(>.measure-hint){--canvas-bottom-offset:116px}
- .workspace-forma .viewport :is(.display-popover,.image-overlay-panel){left:auto;right:10px;transform:none;top:auto;bottom:68px}
+ .workspace-forma .viewport{--canvas-bottom-inset:12px;--canvas-bottom-offset:calc(28px + var(--canvas-toolbar-height,40px))}
+ .workspace-forma .viewport:has(>.measure-hint){--canvas-bottom-offset:calc(76px + var(--canvas-toolbar-height,40px))}
+ .workspace-forma .viewport :is(.display-popover,.image-overlay-panel){left:auto;right:10px;transform:none;top:auto;bottom:calc(20px + var(--canvas-toolbar-height,40px))}
  .workspace-forma .viewport .image-overlay-panel{left:50%;right:auto;transform:translateX(-50%);max-width:calc(100% - 24px)}
 }
-.workspace-forma .viewport :is(.canvas-rotate-menu,.layout-image-menu){
+.workspace-forma .viewport :is(.display-popover,.canvas-rotate-menu,.layout-image-menu){
  top:calc(22px + var(--canvas-toolbar-height,40px) + var(--canvas-history-clearance,0px));z-index:22;
  max-height:calc(100% - 34px - var(--canvas-toolbar-height,40px) - var(--canvas-history-clearance,0px));overflow:auto;overflow-x:hidden;
 }
 @media(max-width:700px){
- .workspace-forma .viewport :is(.canvas-rotate-menu,.layout-image-menu){
+ .workspace-forma .viewport :is(.display-popover,.canvas-rotate-menu,.layout-image-menu){
   top:auto;bottom:calc(20px + var(--canvas-toolbar-height,40px));
+  max-height:calc(100% - 32px - var(--canvas-toolbar-height,40px));
  }
 }
+.sidebar-drawer .sidebar-panel-stack{display:flex;flex-direction:column;flex:1;min-height:0}
 .sidebar-drawer .underlay-adjustments{
  position:relative;inset:auto;width:100%;min-height:0;max-height:none;flex:1;
- box-sizing:border-box;padding:0 var(--pv-inspector-inset) 12px;border:0;border-radius:0;box-shadow:none;
- overflow:auto;overflow-x:hidden;scrollbar-width:thin;
+ display:flex;flex-direction:column;
+ box-sizing:border-box;padding:0;border:0;border-radius:0;box-shadow:none;
+ overflow:hidden;
 }
 .sidebar-drawer .underlay-adjustments>header{
- min-height:var(--pv-context-height,45px);padding:0;margin:0 0 12px;border-bottom:1px solid var(--pv-border);
- position:sticky;top:0;z-index:1;background:var(--pv-surface);
+ box-sizing:border-box;height:var(--pv-context-height,45px);min-height:var(--pv-context-height,45px);
+ padding:0 var(--pv-inspector-inset);margin:0;border-bottom:1px solid var(--pv-border);
+ flex-shrink:0;background:var(--pv-surface);
 }
+.sidebar-drawer .underlay-adjustments>.underlay-body{
+ flex:1;min-height:0;overflow:auto;overflow-x:hidden;
+ padding:12px var(--pv-inspector-inset);scrollbar-width:thin;
+}
+.sidebar-drawer .underlay-adjustments .main-base-actions>header{padding-bottom:0;margin-bottom:0}
 @container workbench-viewport (max-width:540px){
- .workspace-forma .viewport .viewport-tools.canvas-island{gap:1px;max-width:calc(100% - 24px);height:auto;min-height:40px;flex-wrap:wrap;justify-content:center}
- .workspace-forma .viewport .canvas-island .icon-button{width:27px;min-width:27px}
+ .workspace-forma .viewport .viewport-tools.canvas-island{gap:1px;padding:3px;max-width:calc(100% - 16px);height:auto;min-height:38px;flex-wrap:wrap;justify-content:center}
+ .workspace-forma .canvas-island .island-seg{height:30px;margin-right:1px}
+ .workspace-forma .canvas-island .island-seg button{height:28px;min-width:26px;padding:0 6px;font-size:12px}
+ .workspace-forma .viewport .canvas-island .icon-button{width:26px;min-width:26px;height:28px}
  .workspace-forma .canvas-island .tool-divider{display:none}
 }
-@media(max-width:360px){
- .workspace-forma .viewport{--canvas-bottom-offset:100px}
- .workspace-forma .viewport:has(>.measure-hint){--canvas-bottom-offset:148px}
+@container workbench-viewport (max-width:420px){
+ .workspace-forma .canvas-island .island-seg button{min-width:24px;padding:0 5px}
+ .workspace-forma .viewport .canvas-island .icon-button{width:25px;min-width:25px}
 }
 
 /* Layout inspector shares the region inspector's typography and row rhythm. */

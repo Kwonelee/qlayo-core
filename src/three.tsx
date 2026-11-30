@@ -44,10 +44,10 @@ import {MeasureLayer,type MeasureControl} from './canvas-measure';
 import {placePlanLabels,type LabelSize} from './plan-label-layout';
 import type {SceneSite} from './domain';
 
-function PitchStroke({length,unit,tone='#18191c',opacity=1}:{length:number;unit:number;tone?:string;opacity?:number}){
+function PitchStroke({length,unit,tone='#18191c',opacity=1,order=10001}:{length:number;unit:number;tone?:string;opacity?:number;order?:number}){
  const radius=unit*.875;
  const material={color:tone,opacity,transparent:opacity<1,depthTest:false,depthWrite:false,toneMapped:false};
- return <group><mesh renderOrder={10001}><boxGeometry args={[length,.01,radius*2]}/><meshBasicMaterial {...material}/></mesh>{[-1,1].map(end=><mesh key={end} position={[end*length/2,0,0]} rotation={[-Math.PI/2,0,0]} renderOrder={10001}><circleGeometry args={[radius,16]}/><meshBasicMaterial {...material}/></mesh>)}</group>;
+ return <group><mesh renderOrder={order}><boxGeometry args={[length,.01,radius*2]}/><meshBasicMaterial {...material}/></mesh>{[-1,1].map(end=><mesh key={end} position={[end*length/2,0,0]} rotation={[-Math.PI/2,0,0]} renderOrder={order}><circleGeometry args={[radius,16]}/><meshBasicMaterial {...material}/></mesh>)}</group>;
 }
 function LayoutDirectionMark({marker,unit,tone}:{marker:LayoutMarker;unit:number;tone?:string}){
  const badge=coreEdition?layoutMarkerBadge(marker,unit):undefined;
@@ -64,7 +64,7 @@ function LayoutDirectionMark({marker,unit,tone}:{marker:LayoutMarker;unit:number
   {[...segments,...(marker.referenceEdge?[marker.referenceEdge]:[])].map(([x,z,bx,bz],i)=>{
    const reference=i===segments.length;
    return <group key={i} position={[(x+bx)/2,0,(z+bz)/2]} rotation={[0,-Math.atan2(bz-z,bx-x),0]}>
-    <PitchStroke length={Math.hypot(bx-x,bz-z)} unit={reference?unit*1.45:badge?Math.min(unit,badge.radius/14):unit*.8} tone={reference?'#387ead':badge?'#374151':tone} opacity={reference||badge ? .98 : .58}/>
+    <PitchStroke length={Math.hypot(bx-x,bz-z)} unit={reference?unit*1.9:badge?Math.min(unit,badge.radius/14):unit*.8} tone={reference?'#387ead':badge?'#374151':tone} opacity={reference?1:badge ? .98 : .58} order={reference?11010:10001}/>
    </group>;
   })}
  </group>;

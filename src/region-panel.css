@@ -157,7 +157,7 @@
 :is(.editor-float,.pattern-float) .pattern-actions button{height:28px;min-height:28px;padding:0 12px;font:500 12px/18px var(--pv-font-sans);color:var(--pv-text-secondary);border:1px solid var(--pv-border);border-radius:4px;background:var(--pv-surface);box-shadow:none}
 :is(.editor-float,.pattern-float) .pattern-actions button.primary{color:var(--pv-text-inverse);background:var(--pv-accent);border-color:var(--pv-accent)}
 :is(.editor-float,.pattern-float) .pattern-actions button.primary:hover{background:var(--pv-accent-hover)}
-.pattern-warning{margin:0;font-size:12px;color:var(--pv-warning,#b26a00)}
+.pattern-warning{margin:0;block-size:36px;overflow:auto;font-size:12px;line-height:18px;color:var(--pv-warning,#b26a00)}
 .editor-float .object-row .object-row-copy{width:25px;height:25px;border:0;background:transparent;opacity:0;pointer-events:none;transition:opacity .12s ease}
 .editor-float .object-row:is(:hover,:focus-within) .object-row-copy,.editor-float .object-row .object-row-copy[aria-expanded=true]{opacity:1;pointer-events:auto}
 

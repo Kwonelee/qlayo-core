@@ -23,7 +23,9 @@ export type WorkbenchAddon={
   needsLocation?:boolean};
  tool?:{icon:string;label:string;tooltip:(c:AddonContext)=>string;disabled:(c:AddonContext)=>boolean;
   /** Place this tool before the other add-on tools. */
-  leading?:boolean};
+  leading?:boolean;
+  /** @deprecated Use `leading` instead. */
+  beforeOverlay?:boolean};
  /** The panel goes under the workbench dialogs (it is drawn before them) instead of over them. */
  early?:boolean;
  /** Other add-ons this one takes the place of (e.g. a fuller report replaces the capacity report). */

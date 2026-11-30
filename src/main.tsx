@@ -37,7 +37,7 @@ import {geographicYaw} from './roof-project';
 import {CanvasCompass,createNorthStore} from './north-compass';
 import type {MeasureTool} from './measure';
 import {layoutMarker} from './layout-direction';
-import {DEFAULT_WORKBENCH_ALIGNMENT,layoutDirection,normalizeAzimuth} from './auto-layout';
+import {DEFAULT_WORKBENCH_ALIGNMENT,layoutDirection,normalizeAzimuth,resolvedRoofEdge} from './auto-layout';
 import {isTextEditing,useProjectHistory} from './use-project-history';
 
 import {ProjectStart} from './project-start';
@@ -191,6 +191,7 @@ function App() {
   // 2D measuring: on screen only, never saved. A new or opened project clears it.
   const [measureTool,setMeasureTool]=useState<MeasureTool|null>(null),[measureClear,setMeasureClear]=useState(0),[measureCount,setMeasureCount]=useState(0);
   useEffect(()=>{if(!measureTool)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented&&!isTextEditing(e.target)){e.preventDefault();setMeasureTool(null);}};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key);},[measureTool]);
+  useEffect(()=>{if(!overlayOpen)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented&&!isTextEditing(e.target)&&!inlineDrawing&&!measureTool&&!settingsTab&&!newProjectOpen&&!layoutReportOpen&&!addonOpen){e.preventDefault();setOverlayOpen(false);}};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key);},[overlayOpen,inlineDrawing,measureTool,settingsTab,newProjectOpen,layoutReportOpen,addonOpen]);
   useEffect(()=>{setMeasureTool(null);setMeasureClear(n=>n+1);},[historyEpoch]);
   // Phones are view-only: only ③ 交付 in the panel, nothing on the canvas can be moved or edited.
   const phone=usePhone(),viewOnly=phone&&entry==='workspace';
@@ -545,7 +546,7 @@ function App() {
       if(active.carport)updateCarport({...active.carport,startEnd:active.carport.startEnd==='end'?'start':'end'});
       else if(layoutOptions.azimuth!==undefined)setLayoutOptions({...layoutOptions,azimuth:normalizeAzimuth(layoutOptions.azimuth+90)});
       else{
-        const currentEdge=layoutOptions.roofEdge??(layoutDirection(layoutOptions)+2)%4;
+        const currentEdge=resolvedRoofEdge(layoutOptions,active.roof)??(layoutDirection(layoutOptions)+2)%4;
         setLayoutOptions({...layoutOptions,roofEdge:(currentEdge+1)%(active.roof.outline?.length??4)});
       }
       return;
@@ -821,7 +822,7 @@ function App() {
           fileInput={fileInput} onDeliver={coreEdition?undefined:()=>{setOverlayOpen(false);setPanel('report');setCollapsed(false);}} onSave={()=>void save()}
           overlayOpen={overlayOpen} onToggleOverlay={()=>{
             if(overlayOpen){setOverlayOpen(false);return;}
-            setOverlayOpen(true);setDisplayOpen(false);setSunOpen(false);setMode('top');setStress(false);setMeasureTool(null);setCanvasMenu(null);
+            setOverlayOpen(true);setDisplayOpen(false);setSunOpen(false);setMode('top');setStress(false);setMeasureTool(null);setCanvasMenu(null);setPatternAt(null);
             setSelectedOverlay(id=>id??imageOverlays[0]?.id??null);
           }}
           onSettings={()=>setSettingsTab('library')} onNewProject={()=>setNewProjectOpen(true)}
@@ -838,17 +839,18 @@ function App() {
 
 
         <aside className={`editor-float sidebar-drawer ${collapsed&&!overlayOpen ? 'is-collapsed' : ''}`} data-page={overlayOpen?'underlay':panel==='report'?'report':panel==='roof'||panel==='project'?'roof':'layout'} aria-label={tx('操作面板')} onKeyDown={e => {
-          if(e.key==='Escape'&&!inlineDrawing&&!measureTool){
+          if(e.key==='Escape'&&!e.defaultPrevented&&!inlineDrawing&&!measureTool){
             if(overlayOpen)setOverlayOpen(false);
             else setCollapsed(true);
           }
         }}>
-          {overlayOpen?<ImageOverlayPanel
+          {overlayOpen&&<ImageOverlayPanel
            mainBase={baseImage&&!baseImage.blank&&baseImage.metersPerPixel?baseImage:undefined}
            onMainBaseChange={patch=>setBaseImage(base=>base&&({...base,...patch}))}
            onCrop={()=>{setOverlayOpen(false);setDrawingIntent('crop');setDrawingTool('roof');setDrawingForm(undefined);setImageOpen(true);}}
            onResetCrop={baseImage?.crop?()=>setBaseImage({...baseImage,crop:undefined}):undefined}
-           items={imageOverlays} selected={selectedOverlay} center={hasSelection?{x:active.x,z:active.z}:{x:0,z:0}} initialWidth={hasSelection?active.roof.width:baseImage?.metersPerPixel?baseImage.width*baseImage.metersPerPixel*.35:30} onChange={setImageOverlays} onSelect={setSelectedOverlay} onClose={()=>setOverlayOpen(false)}/>:<>
+           items={imageOverlays} selected={selectedOverlay} center={hasSelection?{x:active.x,z:active.z}:{x:0,z:0}} initialWidth={hasSelection?active.roof.width:baseImage?.metersPerPixel?baseImage.width*baseImage.metersPerPixel*.35:30} onChange={setImageOverlays} onSelect={setSelectedOverlay} onClose={()=>setOverlayOpen(false)}/>}
+          <div className="sidebar-panel-stack" hidden={overlayOpen}>
 
 
 
@@ -905,7 +907,7 @@ function App() {
             })}
            </div>
           </div>}
-          <AutoPanel roof={active.roof} edge={activeEdges.edge} ridgeEdge={activeEdges.ridgeEdge}
+          <AutoPanel roofId={active.id} roof={active.roof} edge={activeEdges.edge} ridgeEdge={activeEdges.ridgeEdge}
             onEdge={edgeOverride=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,edgeOverride}:r))}
             onRidgeEdge={ridgeEdgeOverride=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,ridgeEdgeOverride}:r))}
             onResetEdges={active.edgeOverride!==undefined||active.pitch&&active.ridgeEdgeOverride!==undefined
@@ -926,7 +928,7 @@ function App() {
             {startsWithText(layoutMessage,'请检查参数：{0}。组件长宽 0.2–5m，功率 1–2000Wp，平屋面连排 1–{1}，坡屋面 1–6、列数 1–100，间距不得为负。') && <p className="layout-message validation-error" role="status">{layoutMessage}</p>}
 
           </div>
-          </>}
+          </div>
         </aside>
         <div className="viewport">
           {inlineDrawing&&drawingEditor}
@@ -939,7 +941,7 @@ function App() {
             downloadSiteId={hasSelection&&activeSelected?active.id:undefined}
             downloadHasBase={!!(baseImage?.metersPerPixel&&!baseImage.blank)||imageOverlays.some(item=>item.visible&&item.opacity>0)}
             downloadBaseVisible={!!(baseImage?.metersPerPixel&&!baseImage.blank&&baseImage.visible!==false&&baseImage.opacity!==0)||imageOverlays.some(item=>item.visible&&item.opacity>0)}
-            tools={workbenchAddons().flatMap(({id,tool:t})=>t?[{key:id,icon:t.icon,label:t.label,tooltip:t.tooltip(addonContext),disabled:t.disabled(addonContext),leading:t.leading,onClick:()=>{setAddonOpen(id);setOverlayOpen(false);setDisplayOpen(false);setSunOpen(false);}}]:[])}
+            tools={workbenchAddons().flatMap(({id,tool:t})=>t?[{key:id,icon:t.icon,label:t.label,tooltip:t.tooltip(addonContext),disabled:t.disabled(addonContext),leading:t.leading??t.beforeOverlay,onClick:()=>{setAddonOpen(id);setOverlayOpen(false);setDisplayOpen(false);setSunOpen(false);}}]:[])}
             onTop={()=>{setSunOpen(false);setMode("top");setRun(0);setProgress("");setStress(false);}} on3d={()=>{setMode("3d");setOverlayOpen(false);setMeasureTool(null);}}
             onSelectMode={()=>{setNavigationMode('select');setMeasureTool(null);}}
             measureTool={measureTool} measureCount={measureCount} onClearMeasures={()=>setMeasureClear(n=>n+1)}
@@ -1021,9 +1023,15 @@ function App() {
               }}
               onEditObject={id=>{if(!viewOnly&&mode==='top')editCanvasObject(resolvePreviewHit(id)??id);}}
               onObjectMenu={(id,x,y)=>{if(!viewOnly)openCanvasMenu(resolvePreviewHit(id)??id,x,y);}}
-              directionMarkerColor={inlineDrawing?undefined:directionMarkerStyle==='hidden'?undefined:directionMarkerColors[directionMarkerStyle]}
-              layoutMarker={directionMarkerStyle!=='hidden'&&panel==='layout'&&hasSelection&&activeSelected&&!selectedObstacle&&!active.shadingOnly?layoutMarker(active,coreEdition):undefined}
-              showPitchMarker={!inlineDrawing&&directionMarkerStyle!=='hidden'&&panel==='roof'&&hasSelection&&activeSelected&&!selectedObstacle&&!active.shadingOnly}
+              directionMarkerColor={inlineDrawing||overlayOpen?undefined:directionMarkerStyle==='hidden'?undefined:directionMarkerColors[directionMarkerStyle]}
+              layoutMarker={(()=>{
+                if(inlineDrawing||overlayOpen||panel!=='layout'||!hasSelection||!activeSelected||selectedObstacle||active.shadingOnly)return undefined;
+                const marker=layoutMarker(active,coreEdition);
+                if(!marker)return undefined;
+                if(directionMarkerStyle==='hidden')return marker.referenceEdge?{id:marker.id,segments:[],head:[],referenceEdge:marker.referenceEdge}:undefined;
+                return marker;
+              })()}
+              showPitchMarker={!inlineDrawing&&!overlayOpen&&directionMarkerStyle!=='hidden'&&panel==='roof'&&hasSelection&&activeSelected&&!selectedObstacle&&!active.shadingOnly}
 
               onSelect={(id,add)=>selectOnCanvas(resolvePreviewHit(id??null),add)}
 

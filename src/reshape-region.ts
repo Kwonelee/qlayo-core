@@ -6,17 +6,18 @@ import {type Rect,overlaps} from './domain';
 import {geographicYaw,type RoofDesign,roofRect,toLocal,toWorld} from './roof-project';
 import {containsRect} from './drawing-geometry';
 import {tx} from './i18n';
-import {layoutAzimuth} from './auto-layout';
-export function reshapeRegion(roofs:RoofDesign[],id:string,rect:Rect){
+import {layoutAzimuth,normalizeAzimuth} from './auto-layout';
+export function reshapeRegion(roofs:RoofDesign[],id:string,rect:Rect,redraw=false){
  const old=roofs.find(r=>r.id===id);if(!old)throw new Error(tx('区域不存在'));
  if(!validOutline(rect)||rect.outline&&(old.carport||(old.pitch&&old.pitch.kind!=='gable')))throw new Error(tx('多段线轮廓无效或当前屋面类型不支持多边形'));
  if(!validRoofSize(rect))throw new Error(tx('区域边长需在 2–500m 之间'));
  if(roofs.some(r=>r.id!==id&&overlaps(roofRect(r),rect)))throw new Error(tx('与其他区域重叠'));
  const pitch=old.pitch?.spans?{...old.pitch,spans:rescaleGableSpans(old.pitch.spans,old.pitch.axis==='x'?old.roof.width:old.roof.depth,old.pitch.axis==='x'?rect.width:rect.depth)}:old.pitch;
  const next={...old,pitch,x:rect.x,z:rect.z,yaw:rect.yaw,roof:{width:rect.width,depth:rect.depth,outline:rect.outline},layoutSignature:'',layoutMessage:tx('轮廓已修改，待更新布置')};
- if(old.layoutOptions.roofEdge!==undefined&&(!!old.roof.outline!==!!rect.outline||old.roof.outline?.length!==rect.outline?.length)){
+ if(old.layoutOptions.roofEdge!==undefined&&(redraw||!!old.roof.outline!==!!rect.outline||old.roof.outline?.length!==rect.outline?.length)){
   const azimuth=layoutAzimuth({...old.layoutOptions,roofYaw:geographicYaw(old)},old.roof);
-  next.layoutOptions={...old.layoutOptions,roofEdge:undefined,azimuth,azimuthMode:'manual'};
+  const cardinal=[0,90,180,270].find(deg=>Math.abs(normalizeAzimuth(azimuth-deg+180)-180)<1e-6);
+  next.layoutOptions={...old.layoutOptions,roofEdge:undefined,azimuth:cardinal??azimuth,azimuthMode:cardinal!==undefined?'auto':'manual'};
  }
  if(old.layoutOptions.layoutArea){next.layoutOptions={...next.layoutOptions,layoutArea:old.layoutOptions.layoutArea.map(p=>toLocal(toWorld(p,old),next))};if(layoutAreaProblem(next.layoutOptions,next.roof))throw new Error(tx('新屋面未包含原限定布置区域，请先调整或清除布置区域'));}
  next.obstacles=old.obstacles.map(o=>({...o,...toLocal(toWorld(o,old),next),yaw:o.yaw+old.yaw-next.yaw}));

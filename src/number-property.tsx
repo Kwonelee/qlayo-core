@@ -31,7 +31,6 @@ export function NumberProperty({label,textLabel,icon,unit='m',value,onChange,ste
     const n=e.currentTarget.valueAsNumber;
     if(Number.isFinite(n)&&n>=min&&(max===undefined||n<=max))onChange(n);
    }}
-   onWheel={event=>{if(event.currentTarget===document.activeElement)event.currentTarget.blur();}}
    onKeyDown={event=>{if(event.key==='ArrowUp'||event.key==='ArrowDown')event.preventDefault();}}
   />
   <small>{unit}</small>

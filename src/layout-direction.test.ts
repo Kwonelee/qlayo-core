@@ -1,10 +1,11 @@
 import {expect,it} from 'vitest';
-import {autoLayout,layoutDirection,roofEdgeAzimuth,tableSpacing} from './auto-layout';
-import {defaultArrays,defaultModule,detect} from './domain';
+import {autoLayout,layoutDirection,resolvedRoofEdge,roofEdgeAzimuth,tableSpacing} from './auto-layout';
+import {corners,defaultArrays,defaultModule,detect} from './domain';
 import {insidePolygon} from './polygon';
-import {geographicYaw,newRoof,toWorld,worldArray} from './roof-project';
+import {geographicYaw,newRoof,roofRect,toWorld,worldArray} from './roof-project';
 import {panelOrientation} from './project-statistics';
 import {layoutMarker,layoutMarkerBadge} from './layout-direction';
+import {reshapeRegion} from './reshape-region';
 import {recommendedGap} from './solar';
 it('四个朝向的布置、间距、报告法线和画布箭头一致',()=>{
  const r={...newRoof(),yaw:.3};
@@ -100,4 +101,39 @@ it('L 形屋面的阵列中心贴近内角时，圆标向内移动并保持完�
  expect(badge.radius*2/unit).toBeCloseTo(28);
  expect(Math.hypot(badge.cx,badge.cz+.5)).toBeLessThan(8);
  expect(Math.hypot(badge.cx,badge.cz+.5)).toBeGreaterThan(1);
+});
+
+it('旧项目默认沿边朝向与参考边高亮保持一致，越界索引安全降级',()=>{
+ const r=newRoof();
+ expect(resolvedRoofEdge(r.layoutOptions,r.roof)).toBe(2);
+ const boundary=corners(roofRect(r));
+ expect(layoutMarker(r)!.referenceEdge).toEqual([boundary[2].x,boundary[2].z,boundary[3].x,boundary[3].z]);
+ const cardinal={...r,layoutOptions:{...r.layoutOptions,azimuth:180,azimuthMode:'auto' as const}};
+ expect(resolvedRoofEdge(cardinal.layoutOptions,cardinal.roof)).toBeUndefined();
+ expect(layoutMarker(cardinal)!.referenceEdge).toBeUndefined();
+ const invalid={...r,layoutOptions:{...r.layoutOptions,roofEdge:99}};
+ expect(resolvedRoofEdge(invalid.layoutOptions,invalid.roof)).toBeUndefined();
+ expect(layoutMarker(invalid)!.referenceEdge).toBeUndefined();
+ expect(roofEdgeAzimuth({...r.roof,outline:boundary},99)).toBe(180);
+});
+
+it('重画轮廓或边数变化时转换屋面边朝向，拖动顶点则保留原边索引',()=>{
+ const outline=[{x:-15,z:-10},{x:15,z:-7},{x:15,z:10},{x:-15,z:10}];
+ const roof={width:30,depth:20,outline};
+ const r={...newRoof(),roof,layoutOptions:{...newRoof().layoutOptions,roofEdge:0}};
+ const editedOutline=[{x:-15,z:-10},{x:15,z:-6},{x:15,z:10},{x:-15,z:10}];
+ const dragged=reshapeRegion([r],r.id,{x:0,z:0,yaw:0,width:30,depth:20,outline:editedOutline})[0];
+ expect(dragged.layoutOptions.roofEdge).toBe(0);
+ expect(dragged.layoutOptions.azimuth).toBeUndefined();
+
+ const redrawn=reshapeRegion([r],r.id,{x:0,z:0,yaw:0,width:30,depth:20,outline:editedOutline},true)[0];
+ expect(redrawn.layoutOptions.roofEdge).toBeUndefined();
+ expect(redrawn.layoutOptions.azimuthMode).toBe('manual');
+ expect(redrawn.layoutOptions.azimuth).toBeCloseTo(roofEdgeAzimuth(roof,0));
+
+ const southRect={...newRoof(),layoutOptions:{...newRoof().layoutOptions,roofEdge:2}};
+ const redrawnSouth=reshapeRegion([southRect],southRect.id,{x:0,z:0,yaw:0,width:24,depth:16},true)[0];
+ expect(redrawnSouth.layoutOptions.roofEdge).toBeUndefined();
+ expect(redrawnSouth.layoutOptions.azimuth).toBe(180);
+ expect(redrawnSouth.layoutOptions.azimuthMode).toBe('auto');
 });

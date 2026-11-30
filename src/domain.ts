@@ -382,6 +382,12 @@ export function bindPointer(
   const keyUp = (e: KeyboardEvent) => {if (e.key === " ") {space = false;if (!drag) canvas.style.cursor = idle();}};
   const down = (e: PointerEvent) => {
     if (drag || ![0, 1].includes(e.button)) return;
+    if (typeof document !== "undefined") {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== canvas && active.closest('input,textarea,select,[contenteditable="true"]')) {
+        active.blur();
+      }
+    }
     if (e.button === 0 && !space && !api.panMode?.() && api.measure?.active()) {
       const p = api.point(e.clientX, e.clientY);
       if (p) api.measure.down(p, e.shiftKey);

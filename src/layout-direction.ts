@@ -1,7 +1,7 @@
 import {footprintCenter,insidePolygon,segmentDistance} from './polygon';
 import {corners,footprint,type Point} from './domain';
 import {directionMarkerLength} from './direction-marker-style';
-import {localLayoutAzimuth} from './auto-layout';
+import {localLayoutAzimuth,resolvedRoofEdge} from './auto-layout';
 import {geographicYaw,toWorld,type RoofDesign} from './roof-project';
 type BadgeAnchor=Point&{clearance:number};
 type BadgePlacement={target:BadgeAnchor;anchors:BadgeAnchor[];boundary:Point[]};
@@ -79,11 +79,13 @@ export function layoutMarker(r:RoofDesign,anchorToArrays=false):LayoutMarker|und
  const tip=world(0,end),left=world(-length*8/17,start),notch=world(0,start+length*4/17),right=world(length*8/17,start);
  const outline=[[...tip,...left],[...left,...notch],[...notch,...right],[...right,...tip]];
  const marker:LayoutMarker={id:r.id,segments:[[...world(0,start),...tip],...outline],outline,head:[],badgePlacement};
- const index=r.layoutOptions.roofEdge;
+ const index=resolvedRoofEdge(r.layoutOptions,r.roof);
  if(index!==undefined){
   const boundary=corners({x:r.x,z:r.z,yaw:r.yaw,...r.roof});
-  const a=boundary[index],b=boundary[(index+1)%boundary.length];
-  marker.referenceEdge=[a.x,a.z,b.x,b.z];
+  if(index>=0&&index<boundary.length){
+   const a=boundary[index],b=boundary[(index+1)%boundary.length];
+   marker.referenceEdge=[a.x,a.z,b.x,b.z];
+  }
  }
  return marker;
 }

@@ -93,6 +93,7 @@ function CanvasRotateMenu({viewRotation,horizonActive,disabled,onViewRotation,on
   };
   const escape=(event:KeyboardEvent)=>{
    if(event.key!=='Escape')return;
+   if(event.target instanceof HTMLInputElement&&panel.current?.contains(event.target))return;
    event.preventDefault();
    event.stopImmediatePropagation();
    setOpen(false);

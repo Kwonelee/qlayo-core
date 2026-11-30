@@ -183,7 +183,7 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
   if(tool==='roof'||tool==='carport'){
    if(carportWidth!==undefined&&draftRegion)r={...r,width:snapCarportLength(r.width,draftRegion.moduleSpec),depth:carportWidth};
    if(!validRoofSize(r)){setNotice(tx('屋面边长需在 2–500m 之间'));return;}
-   if(intent==='reshape'){try{const next=reshapeRegion(roofs.map(item=>draftRegion&&item.id===activeId?draftRegion:item),activeId,r);onRoofs(next);onActive(activeId);finish();}catch(e){setNotice((e as Error).message);}return;}
+   if(intent==='reshape'){try{const next=reshapeRegion(roofs.map(item=>draftRegion&&item.id===activeId?draftRegion:item),activeId,r,true);onRoofs(next);onActive(activeId);finish();}catch(e){setNotice((e as Error).message);}return;}
    const existing=hasContext?roofs:[];
    if(existing.length>=50){setNotice(tx('当前最多支持 50 个屋面'));return;}
    if(existing.some(o=>overlaps(roofRect(o),r))){setNotice(tx('与已有屋面重叠，请重新圈定'));return;}
