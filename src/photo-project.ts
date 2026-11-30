@@ -11,4 +11,4 @@ registerProjectExtension({key:'sitePoints',blank:()=>[],clearWithBase:true,read:
 // Older files kept one photo per roof as photoMatches.
 registerProjectExtension({key:'photoViews',blank:()=>[],clearWithBase:true,legacy:['photoMatches'],
  read:(raw,file)=>raw!==undefined?parsePhotoViews(raw,file.sitePoints as SitePoint[]|undefined):file.photoMatches!==undefined?viewsFromLegacy(file.photoMatches):undefined,
- open:v=>v??[],save:(v,roofIds)=>(v as PhotoView[]).filter(p=>roofIds.includes(p.roofId))});
+ open:v=>v??[],save:(v,roofIds)=>(v as PhotoView[]).filter(p=>p.scope==='all'||roofIds.includes(p.roofId))});

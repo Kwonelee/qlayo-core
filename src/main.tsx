@@ -624,7 +624,6 @@ function App() {
     if(!file||openingProject.current)return;
     openingProject.current=true;setImporting(true);setFileMessage(tx('正在打开项目…'));
     try{
-      if(file.size>120000000)throw new Error(tx('项目文件超过 120 MB'));
       const d=documentFromWorkspace(parseWorkspace(await file.text()));
       const fileName=recent?recent.fileName:file.name;
       saveTarget.current={name:fileName};projectId.current=recent?.id;setHistoryEpoch(n=>n+1);

@@ -19,9 +19,3 @@ function tiffLens35(b:Uint8Array){
  const lens=entry(u32(exif+8),0xa405);if(lens===undefined)return;
  const value=u16(lens+8);return value>=8&&value<=800?value:undefined;
 }
-/** Bytes of a base64 data URL. */
-export function dataUrlBytes(url:string){
- const text=atob(url.slice(url.indexOf(',')+1)),bytes=new Uint8Array(text.length);
- for(let i=0;i<text.length;i++)bytes[i]=text.charCodeAt(i);
- return bytes;
-}

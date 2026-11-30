@@ -28,7 +28,7 @@ export type PhotoReference={a?:PhotoPoint;b?:PhotoPoint;planA?:PlanPoint;planB?:
 /** One photo of the site, any angle. Pixels are in the imported image with a top-left origin. `roofId` is the roof the photo was added for.
  * `method` 'points' finds the camera from site points clicked in the photo, 'lines' from drawn lines; both cover the whole site. Older views mark the four corners of one roof. `lens35` is the
  * 35 mm-equivalent focal length, read from the photo file or typed in. */
-export type PhotoView={id:string;roofId:string;name:string;url:string;width:number;height:number;marks:PhotoMark[];occlusions?:PhotoPoint[][];renderOptions?:PhotoRenderOptions;roofSignature:string;
+export type PhotoView={id:string;roofId:string;scope?:'all';name:string;url:string;width:number;height:number;marks:PhotoMark[];occlusions?:PhotoPoint[][];renderOptions?:PhotoRenderOptions;roofSignature:string;
  method?:'points'|'lines'|'corners';pointMode?:'corners'|'custom';referencePointIds?:string[];lines?:PhotoLine[];reference?:PhotoReference;lens35?:number;lensFromFile?:boolean};
 /** Four roof corners plus one optional height line: the classic marking form, and the shape of photo matches in older project files. */
 export type PhotoEdit={width:number;height:number;corners:PhotoPoint[];heightCalibration?:boolean;heightPoints:PhotoPoint[];heightMeters:number;heightMode:'below'|'above';anchor:number};
@@ -40,7 +40,7 @@ const text=(v:unknown,max:number)=>typeof v==='string'&&!!v&&v.length<=max;
 const height=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=500;
 function checkCommon(m:{name:unknown;url:unknown;width:number;height:number;occlusions?:unknown;renderOptions?:PhotoRenderOptions}){
  if(typeof m.name!=='string'||m.name.length>200||typeof m.url!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(m.url))throw new Error(tx('实景照片无效'));
- if(!Number.isInteger(m.width)||!Number.isInteger(m.height)||m.width<1||m.height<1||m.width>20000||m.height>20000)throw new Error(tx('实景标注参数无效'));
+ if(!Number.isSafeInteger(m.width)||!Number.isSafeInteger(m.height)||m.width<1||m.height<1)throw new Error(tx('实景标注参数无效'));
  const options=m.renderOptions;
  if(options){
   const validRange=(value:number|undefined,min:number,max:number)=>value===undefined||(Number.isFinite(value)&&value>=min&&value<=max);
@@ -70,10 +70,10 @@ function parseAnchor(a:PhotoAnchor,w:number,h:number,sites:Set<string>):PhotoAnc
 export function parsePhotoViews(raw:unknown,sitePoints:SitePoint[]=[]):PhotoView[]{
  if(raw===undefined)return [];
  if(!Array.isArray(raw)||raw.length>50)throw new Error(tx('实景标注数量无效'));
- const ids=new Set<string>(),sites=new Set(sitePoints.map(p=>p.id));let bytes=0;
+ const ids=new Set<string>(),sites=new Set(sitePoints.map(p=>p.id));
  return raw.map((v:PhotoView)=>{
   if(!v||!text(v.id,100)||ids.has(v.id)||!text(v.roofId,100)||typeof v.roofSignature!=='string')throw new Error(tx('实景照片无效'));
-  checkCommon(v);ids.add(v.id);bytes+=v.url.length;if(bytes>40000000)throw new Error(tx('实景照片总量超过限制'));
+  checkCommon(v);ids.add(v.id);
   if(!Array.isArray(v.marks)||v.marks.length>300)throw new Error(tx('实景标注数量无效'));
   const markIds=new Set<string>();
   const marks=v.marks.map(k=>{
@@ -81,6 +81,7 @@ export function parsePhotoViews(raw:unknown,sitePoints:SitePoint[]=[]):PhotoView
    markIds.add(k.id);return {id:k.id,anchor:parseAnchor(k.anchor,v.width,v.height,sites),...(k.at?{at:{x:k.at.x,y:k.at.y}}:{}),role:k.role};
   });
   if(v.method!==undefined&&!['points','lines','corners'].includes(v.method))throw new Error(tx('实景标注参数无效'));
+  if(v.scope!==undefined&&(v.scope!=='all'||!['points','lines'].includes(v.method??'')))throw new Error(tx('实景标注参数无效'));
   if(v.pointMode!==undefined&&!['corners','custom'].includes(v.pointMode))throw new Error(tx('实景标注参数无效'));
   const pointIds=v.referencePointIds;
   if(pointIds!==undefined&&(!Array.isArray(pointIds)||pointIds.length>300||pointIds.some(id=>!text(id,100))))throw new Error(tx('实景标注参数无效'));
