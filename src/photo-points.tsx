@@ -1,4 +1,5 @@
 import {Icon} from './workbench-ui';
+import {NumericInput} from './numeric-input';
 import type {BaseImage} from './base-image';
 import type {ImageOverlay} from './image-overlays';
 import {corners,geometry} from './domain';
@@ -86,7 +87,7 @@ export function PointTools({view,sites,tool,setTool,active,setActive,solve,chang
      <span className="photo-step-label">{coreEdition?(k?.at?(e!==undefined&&e>5?tx('{0} px',e.toFixed(1)):<Icon name="check"/>):k?<Icon name="eye-off"/>:null):k&&!k.at?tx('已跳过'):k?.at?(e!==undefined&&Number.isFinite(e)?tx('{0} px',e.toFixed(e<10?1:0)):tx('已点')):tx('未点')}</span></button>
     <select aria-label={tx('点 {0} 的高度',i+1)} value={kind} onChange={e=>setHeight(p.id,e.target.value==='ground'?0:e.target.value==='top'?top!:Math.max(.1,p.h))}>
      <option value="top" disabled={top===undefined}>{tx('顶')}{top!==undefined?` ${top.toFixed(2)} m`:''}</option><option value="ground">{tx('地面')}</option><option value="custom">{tx('自定义')}</option></select>
-    {kind==='custom'&&<input aria-label={tx('点 {0} 离地高度 m',i+1)} data-1p-ignore type="number" min="0" max="500" step="0.1" defaultValue={p.h} key={`${p.id}-${p.h}`} onBlur={e=>{const h=Number(e.target.value);if(h>=0&&h<=500)setHeight(p.id,h);}}/>}
+    {kind==='custom'&&<NumericInput aria-label={tx('点 {0} 离地高度 m',i+1)} min="0" max="500" step="0.1" value={p.h} key={p.id} onBlur={e=>{const h=e.currentTarget.valueAsNumber;if(h>=0&&h<=500)setHeight(p.id,h);}}/>}
     <button aria-label={k&&!k.at?tx('取消跳过点 {0}',i+1):tx('跳过点 {0}',i+1)} title={k&&!k.at?tx('取消跳过'):tx('照片里看不到：跳过')} aria-pressed={!!k&&!k.at} onClick={()=>skip(p.id)}><Icon name="eye-off"/></button>
     <button aria-label={tx('删除点 {0}',i+1)} title={tx('删除这个点（所有照片）')} onClick={()=>remove(p.id)}><Icon name="trash"/></button>
    </li>;})}</ol>}

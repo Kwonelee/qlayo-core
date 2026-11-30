@@ -61,9 +61,12 @@ function LayoutDirectionMark({marker,unit,tone}:{marker:LayoutMarker;unit:number
     <ringGeometry args={[badge.radius-Math.min(unit*1.2,badge.radius*.12),badge.radius,32]}/><meshBasicMaterial color="#64748b" transparent opacity={.92} depthTest={false} depthWrite={false} toneMapped={false}/>
    </mesh>
   </group>}
-  {segments.map(([x,z,bx,bz],i)=><group key={i} position={[(x+bx)/2,0,(z+bz)/2]} rotation={[0,-Math.atan2(bz-z,bx-x),0]}>
-   <PitchStroke length={Math.hypot(bx-x,bz-z)} unit={badge?Math.min(unit,badge.radius/14):unit*.8} tone={badge?'#374151':tone} opacity={badge ? .98 : .58}/>
-  </group>)}
+  {[...segments,...(marker.referenceEdge?[marker.referenceEdge]:[])].map(([x,z,bx,bz],i)=>{
+   const reference=i===segments.length;
+   return <group key={i} position={[(x+bx)/2,0,(z+bz)/2]} rotation={[0,-Math.atan2(bz-z,bx-x),0]}>
+    <PitchStroke length={Math.hypot(bx-x,bz-z)} unit={reference?unit*1.45:badge?Math.min(unit,badge.radius/14):unit*.8} tone={reference?'#387ead':badge?'#374151':tone} opacity={reference||badge ? .98 : .58}/>
+   </group>;
+  })}
  </group>;
 }
 const PLAN_TAG_HEIGHT=22;

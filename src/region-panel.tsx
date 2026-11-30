@@ -1,3 +1,4 @@
+import {NumericInput} from './numeric-input';
 import type {RoofDesign} from './roof-project';
 import {equalGableSpans} from './pitched-roof';
 import {turnPitch,flipCarportSlope,longRidgeAxis} from './roof-direction';
@@ -105,7 +106,7 @@ export function RegionPanel({editRequest,onEditRequestHandled,creatingObject,cre
          <span>{tx('{0}m · 脊高 {1}m',width.toFixed(1),ridgeH.toFixed(1))}</span>
         </div>
         <label className="multi-gable-span-slope">
-         <input data-1p-ignore="true" type="number" min={0} max={100} step={0.5} disabled={disabled}
+         <NumericInput min={0} max={100} step={0.5} disabled={disabled}
           aria-label={tx('跨 {0} 坡度 %',index+1)}
           value={span.percent}
           onChange={e=>{

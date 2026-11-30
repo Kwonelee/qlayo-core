@@ -5,7 +5,7 @@ import {localLayoutAzimuth} from './auto-layout';
 import {geographicYaw,toWorld,type RoofDesign} from './roof-project';
 type BadgeAnchor=Point&{clearance:number};
 type BadgePlacement={target:BadgeAnchor;anchors:BadgeAnchor[];boundary:Point[]};
-export type LayoutMarker={id:string;segments:number[][];head:number[];outline?:number[][];badgePlacement?:BadgePlacement};
+export type LayoutMarker={id:string;segments:number[][];head:number[];outline?:number[][];badgePlacement?:BadgePlacement;referenceEdge?:[number,number,number,number]};
 
 function roofClearance(p:Point,boundary:Point[]){
  return insidePolygon(p,boundary)
@@ -69,7 +69,7 @@ export function layoutMarker(r:RoofDesign,anchorToArrays=false):LayoutMarker|und
  let map=(x:number,z:number)=>({x,z}),start=-length/2,end=length/2,edge:number[]|undefined;
  if(r.carport){const turned=!r.layoutOptions.portrait,sign=r.carport.startEnd==='end'?-1:1,d=turned?r.roof.width:r.roof.depth,w=turned?r.roof.depth:r.roof.width;
  map=(x,z)=>turned?{x:-z*sign,z:x}:{x,z:z*sign};start=-d/2;end=start+length;edge=[-w/2,start,w/2,start];
- }else{const angle=(localLayoutAzimuth({...r.layoutOptions,roofYaw:geographicYaw(r)})-180)*Math.PI/180;map=(x,z)=>({x:x*Math.cos(angle)-z*Math.sin(angle),z:x*Math.sin(angle)+z*Math.cos(angle)});}
+ }else{const angle=(localLayoutAzimuth({...r.layoutOptions,roofYaw:geographicYaw(r)},r.roof)-180)*Math.PI/180;map=(x,z)=>({x:x*Math.cos(angle)-z*Math.sin(angle),z:x*Math.sin(angle)+z*Math.cos(angle)});}
  const center=footprintCenter(r.roof);
  const badgePlacement=anchorToArrays&&!r.carport?arrayMarkerPlacement(r,center):undefined;
  if(badgePlacement&&badgePlacement.target.clearance<=0&&!badgePlacement.anchors.some(p=>p.clearance>0))return;
@@ -78,5 +78,12 @@ export function layoutMarker(r:RoofDesign,anchorToArrays=false):LayoutMarker|und
  // Compact four-point silhouette as the panel's module-direction icon.
  const tip=world(0,end),left=world(-length*8/17,start),notch=world(0,start+length*4/17),right=world(length*8/17,start);
  const outline=[[...tip,...left],[...left,...notch],[...notch,...right],[...right,...tip]];
- return {id:r.id,segments:[[...world(0,start),...tip],...outline],outline,head:[],badgePlacement};
+ const marker:LayoutMarker={id:r.id,segments:[[...world(0,start),...tip],...outline],outline,head:[],badgePlacement};
+ const index=r.layoutOptions.roofEdge;
+ if(index!==undefined){
+  const boundary=corners({x:r.x,z:r.z,yaw:r.yaw,...r.roof});
+  const a=boundary[index],b=boundary[(index+1)%boundary.length];
+  marker.referenceEdge=[a.x,a.z,b.x,b.z];
+ }
+ return marker;
 }

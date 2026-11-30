@@ -37,7 +37,7 @@ import {geographicYaw} from './roof-project';
 import {CanvasCompass,createNorthStore} from './north-compass';
 import type {MeasureTool} from './measure';
 import {layoutMarker} from './layout-direction';
-import {DEFAULT_WORKBENCH_ALIGNMENT,layoutDirection} from './auto-layout';
+import {DEFAULT_WORKBENCH_ALIGNMENT,layoutDirection,normalizeAzimuth} from './auto-layout';
 import {isTextEditing,useProjectHistory} from './use-project-history';
 
 import {ProjectStart} from './project-start';
@@ -202,7 +202,7 @@ function App() {
   const [selectedObstacleId, setSelectedObstacle] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   // Phones: start with the panel folded so the drawing is visible; tapping a roof opens it.
-  useEffect(() => { if (viewOnly) setCollapsed(true); }, [viewOnly]);
+  useEffect(() => { if (viewOnly) {setCollapsed(true);setOverlayOpen(false);} }, [viewOnly]);
   const [showShadows, setShowShadows] = useState(true);
   const [sunPreviewTime,setSunPreviewTime]=useState<string|null>(null);
   const [showWinterCheck,setShowWinterCheck]=useState(false);
@@ -543,7 +543,11 @@ function App() {
     // The direction marker always belongs to the active roof.
     if(t?.kind==='direction'){
       if(active.carport)updateCarport({...active.carport,startEnd:active.carport.startEnd==='end'?'start':'end'});
-      else{const q=(layoutDirection(layoutOptions)+1)%4;setLayoutOptions({...layoutOptions,direction:q,portrait:q%2===0,azimuth:undefined,azimuthMode:undefined});}
+      else if(layoutOptions.azimuth!==undefined)setLayoutOptions({...layoutOptions,azimuth:normalizeAzimuth(layoutOptions.azimuth+90)});
+      else{
+        const currentEdge=layoutOptions.roofEdge??(layoutDirection(layoutOptions)+2)%4;
+        setLayoutOptions({...layoutOptions,roofEdge:(currentEdge+1)%(active.roof.outline?.length??4)});
+      }
       return;
     }
     if(t?.kind==='pitch'){setRoofs(rs=>rs.map(r=>r.id===t.roofId?r.carport?flipCarportSlope(r):r.pitch?{...r,pitch:turnPitch(r.pitch,r.roof)}:r:r));return;}
@@ -813,8 +817,13 @@ function App() {
 
       {newProjectOpen&&<NewProjectDialog saving={saving} error={startsWithText(fileMessage,'保存失败：{0}')?fileMessage:undefined} onCancel={()=>setNewProjectOpen(false)} onDiscard={createBlankProject} onSave={async()=>{if(await save())createBlankProject();}}/>}
       <section className={`workspace workspace-forma${inlineDrawing?' is-drawing':''}`}>
-        <TopBar viewOnly={viewOnly} panel={panel} collapsed={collapsed} onSelectStep={id=>{if(id==='report'&&coreEdition){setLayoutReportOpen(true);return;}setPanel(id);setCollapsed(false);if(id==='layout'&&hasSelection)setActiveSelected(true);}} saveNotice={saveNotice} onDismissSaveNotice={()=>setSaveNotice(null)} onHome={goHome} onLogout={()=>void logout(()=>flushAutosave.current?.())} onLanguage={coreEdition?undefined:()=>void setLanguage(otherLanguage,()=>flushAutosave.current?.())} importing={importing} saving={saving} running={running} imageOpen={imageOpen} stress={stress}
-          fileInput={fileInput} onDeliver={coreEdition?undefined:()=>{setPanel('report');setCollapsed(false);}} onSave={()=>void save()}
+        <TopBar viewOnly={viewOnly} panel={panel} collapsed={collapsed} onSelectStep={id=>{setOverlayOpen(false);if(id==='report'&&coreEdition){setLayoutReportOpen(true);return;}setPanel(id);setCollapsed(false);if(id==='layout'&&hasSelection)setActiveSelected(true);}} saveNotice={saveNotice} onDismissSaveNotice={()=>setSaveNotice(null)} onHome={goHome} onLogout={()=>void logout(()=>flushAutosave.current?.())} onLanguage={coreEdition?undefined:()=>void setLanguage(otherLanguage,()=>flushAutosave.current?.())} importing={importing} saving={saving} running={running} imageOpen={imageOpen} stress={stress}
+          fileInput={fileInput} onDeliver={coreEdition?undefined:()=>{setOverlayOpen(false);setPanel('report');setCollapsed(false);}} onSave={()=>void save()}
+          overlayOpen={overlayOpen} onToggleOverlay={()=>{
+            if(overlayOpen){setOverlayOpen(false);return;}
+            setOverlayOpen(true);setDisplayOpen(false);setSunOpen(false);setMode('top');setStress(false);setMeasureTool(null);setCanvasMenu(null);
+            setSelectedOverlay(id=>id??imageOverlays[0]?.id??null);
+          }}
           onSettings={()=>setSettingsTab('library')} onNewProject={()=>setNewProjectOpen(true)}
           onOpenFile={file=>void openFile(file)}/>
 
@@ -828,7 +837,18 @@ function App() {
 
 
 
-        <aside className={`editor-float sidebar-drawer ${collapsed ? 'is-collapsed' : ''}`} data-page={panel==='report'?'report':panel==='roof'||panel==='project'?'roof':'layout'} aria-label={tx('操作面板')} onKeyDown={e => { if(e.key === 'Escape'&&!inlineDrawing&&!measureTool) setCollapsed(true); }}>
+        <aside className={`editor-float sidebar-drawer ${collapsed&&!overlayOpen ? 'is-collapsed' : ''}`} data-page={overlayOpen?'underlay':panel==='report'?'report':panel==='roof'||panel==='project'?'roof':'layout'} aria-label={tx('操作面板')} onKeyDown={e => {
+          if(e.key==='Escape'&&!inlineDrawing&&!measureTool){
+            if(overlayOpen)setOverlayOpen(false);
+            else setCollapsed(true);
+          }
+        }}>
+          {overlayOpen?<ImageOverlayPanel
+           mainBase={baseImage&&!baseImage.blank&&baseImage.metersPerPixel?baseImage:undefined}
+           onMainBaseChange={patch=>setBaseImage(base=>base&&({...base,...patch}))}
+           onCrop={()=>{setOverlayOpen(false);setDrawingIntent('crop');setDrawingTool('roof');setDrawingForm(undefined);setImageOpen(true);}}
+           onResetCrop={baseImage?.crop?()=>setBaseImage({...baseImage,crop:undefined}):undefined}
+           items={imageOverlays} selected={selectedOverlay} center={hasSelection?{x:active.x,z:active.z}:{x:0,z:0}} initialWidth={hasSelection?active.roof.width:baseImage?.metersPerPixel?baseImage.width*baseImage.metersPerPixel*.35:30} onChange={setImageOverlays} onSelect={setSelectedOverlay} onClose={()=>setOverlayOpen(false)}/>:<>
 
 
 
@@ -885,7 +905,7 @@ function App() {
             })}
            </div>
           </div>}
-          <AutoPanel edge={activeEdges.edge} ridgeEdge={activeEdges.ridgeEdge}
+          <AutoPanel roof={active.roof} edge={activeEdges.edge} ridgeEdge={activeEdges.ridgeEdge}
             onEdge={edgeOverride=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,edgeOverride}:r))}
             onRidgeEdge={ridgeEdgeOverride=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,ridgeEdgeOverride}:r))}
             onResetEdges={active.edgeOverride!==undefined||active.pitch&&active.ridgeEdgeOverride!==undefined
@@ -906,34 +926,28 @@ function App() {
             {startsWithText(layoutMessage,'请检查参数：{0}。组件长宽 0.2–5m，功率 1–2000Wp，平屋面连排 1–{1}，坡屋面 1–6、列数 1–100，间距不得为负。') && <p className="layout-message validation-error" role="status">{layoutMessage}</p>}
 
           </div>
+          </>}
         </aside>
         <div className="viewport">
           {inlineDrawing&&drawingEditor}
-          {collapsed&&<button className="sidebar-expand-trigger" onClick={()=>setCollapsed(false)} aria-label={tx('展开面板')}><Icon name="chevron-right"/><span>{hasSelection&&activeSelected?active.name:hasSelection?tx('未选中区域'):projectName}</span></button>}
+          {collapsed&&!overlayOpen&&<button className="sidebar-expand-trigger" onClick={()=>setCollapsed(false)} aria-label={tx('展开面板')}><Icon name="chevron-right"/><span>{hasSelection&&activeSelected?active.name:hasSelection?tx('未选中区域'):projectName}</span></button>}
 
-          <ViewportTools drawing={inlineDrawing} viewOnly={viewOnly} mode={mode} eyeLevel={eyeLevel} onToggleEyeLevel={coreEdition?undefined:()=>setEyeLevel(v=>!v)} navigationMode={navigationMode} running={running} displayOpen={displayOpen} sunOpen={sunOpen} overlayOpen={overlayOpen}
+          <ViewportTools drawing={inlineDrawing} viewOnly={viewOnly} mode={mode} eyeLevel={eyeLevel} onToggleEyeLevel={coreEdition?undefined:()=>setEyeLevel(v=>!v)} navigationMode={navigationMode} running={running} displayOpen={displayOpen} sunOpen={sunOpen}
             viewRotation={viewRotation} horizonActive={horizonDrawing} onViewRotation={setViewRotation} onToggleHorizon={openHorizonCalibration} onResetRotation={()=>setViewRotation(0)}
             onDownload={downloadLayoutImage} downloadDisabled={stress||!hasSelection}
             downloadGridVisible={showGrid}
             downloadSiteId={hasSelection&&activeSelected?active.id:undefined}
             downloadHasBase={!!(baseImage?.metersPerPixel&&!baseImage.blank)||imageOverlays.some(item=>item.visible&&item.opacity>0)}
             downloadBaseVisible={!!(baseImage?.metersPerPixel&&!baseImage.blank&&baseImage.visible!==false&&baseImage.opacity!==0)||imageOverlays.some(item=>item.visible&&item.opacity>0)}
-            tools={workbenchAddons().flatMap(({id,tool:t})=>t?[{key:id,icon:t.icon,label:t.label,tooltip:t.tooltip(addonContext),disabled:t.disabled(addonContext),beforeOverlay:t.beforeOverlay,onClick:()=>{setAddonOpen(id);setOverlayOpen(false);setDisplayOpen(false);setSunOpen(false);}}]:[])}
+            tools={workbenchAddons().flatMap(({id,tool:t})=>t?[{key:id,icon:t.icon,label:t.label,tooltip:t.tooltip(addonContext),disabled:t.disabled(addonContext),leading:t.leading,onClick:()=>{setAddonOpen(id);setOverlayOpen(false);setDisplayOpen(false);setSunOpen(false);}}]:[])}
             onTop={()=>{setSunOpen(false);setMode("top");setRun(0);setProgress("");setStress(false);}} on3d={()=>{setMode("3d");setOverlayOpen(false);setMeasureTool(null);}}
             onSelectMode={()=>{setNavigationMode('select');setMeasureTool(null);}}
             measureTool={measureTool} measureCount={measureCount} onClearMeasures={()=>setMeasureClear(n=>n+1)}
             onMeasure={t=>{setSunOpen(false);setMeasureTool(v=>v===t?null:t);setMode('top');setStress(false);setNavigationMode('select');setOverlayOpen(false);}}
             onTogglePan={()=>{setNavigationMode(v=>v==='pan'?'select':'pan');setMeasureTool(null);}} onFit={()=>{if(inlineDrawing)setDrawingFitSignal(n=>n+1);else setFitSignal(n=>n+1);}}
             onToggleDisplay={coreEdition?undefined:()=>{setDisplayOpen(v=>!v);setSunOpen(false);setOverlayOpen(false);}} onToggleSun={()=>{setSunOpen(v=>!v);setDisplayOpen(false);setOverlayOpen(false);}}
-            onToggleOverlay={()=>{setOverlayOpen(v=>!v);setDisplayOpen(false);setSunOpen(false);setMode("top");setStress(false);setSelectedOverlay(id=>id??imageOverlays[0]?.id??null);}}
             align={!viewOnly&&hasSelection&&activeSelected&&panel==='roof'?(selectedObstacle?{count:objectSelection.length,keyName:selectedObstacle.name,onAlign:alignObjects}:{count:selection.length,keyName:active.name,onAlign:alignSelection}):undefined}/>
           {!viewOnly&&<CanvasHistory history={history} disabled={importing||saving||running||imageOpen}/>}
-          {overlayOpen&&<ImageOverlayPanel
-           mainBase={baseImage&&!baseImage.blank&&baseImage.metersPerPixel?baseImage:undefined}
-           onMainBaseChange={patch=>setBaseImage(base=>base&&({...base,...patch}))}
-           onCrop={()=>{setOverlayOpen(false);setDrawingIntent('crop');setDrawingTool('roof');setDrawingForm(undefined);setImageOpen(true);}}
-           onResetCrop={baseImage?.crop?()=>setBaseImage({...baseImage,crop:undefined}):undefined}
-           items={imageOverlays} selected={selectedOverlay} center={hasSelection?{x:active.x,z:active.z}:{x:0,z:0}} initialWidth={hasSelection?active.roof.width:baseImage?.metersPerPixel?baseImage.width*baseImage.metersPerPixel*.35:30} onChange={setImageOverlays} onSelect={setSelectedOverlay} onClose={()=>setOverlayOpen(false)}/>}
           {mode==='3d'&&sunOpen&&<SunPopover showWinterCheck={showWinterCheck} onShowWinterCheck={setShowWinterCheck} sunSettings={sunSettings} onSunSettings={setSunSettings} previewTime={sunPreviewTime} onPreviewTime={setSunPreviewTime} showShadows={showShadows} onShowShadows={setShowShadows} onClose={()=>setSunOpen(false)}/>}
           {!coreEdition&&displayOpen&&<DisplayPopover showGrid={showGrid} onShowGrid={setShowGrid} directionMarkerStyle={directionMarkerStyle} onDirectionMarkerStyle={changeDirectionMarkerStyle} arrayDimensions={arrayDimensions} onArrayDimensions={setArrayDimensions} stressCount={stressCount} onStressCount={setStressCount} backgroundColor={backgroundColor} groundColor={groundColor} quality={quality} guides={guides} stress={stress} running={running} progress={progress} report={report} count={total.count} onBackground={setBackgroundColor} onGround={setGroundColor} onQuality={value=>{setQuality(value);setRun(0);setProgress('');setReport(null);}} onGuides={setGuides} onStartTest={()=>{setMode('3d');setStress(true);setGuides(false);setReport(null);setProgress(tx('第 1/3 轮预热 · 5 秒'));setRun(n=>n+1);}} onStopTest={()=>{setRun(0);setProgress(tx('已停止'));}} onResetTest={()=>{setStress(false);setRun(0);setProgress('');setReset(n=>n+1);}} onClose={()=>setDisplayOpen(false)}/>}
           <div className="canvas-bottom-controls">

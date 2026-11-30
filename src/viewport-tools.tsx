@@ -2,6 +2,7 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Icon} from './workbench-ui';
 import {AlignMenuButton} from './canvas-selection';
+import {AngleInput} from './angle-input';
 import type {AlignEdge} from './area-tools';
 import type {LayoutImageOptions,LayoutImageOrientation,LayoutImageScope,Mode} from './domain';
 import type {MeasureTool} from './measure';
@@ -10,29 +11,39 @@ import {tx} from './i18n';
 const isMac=typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/i.test(navigator.platform||navigator.userAgent);
 type Props={
  drawing?:boolean;
- /** Phones: hide the tools that change the project (sun time, photo match, image overlay). */
+ /** Phones: hide the tools that change the project (sun time and photo match). */
  viewOnly?:boolean;
  mode:Mode;navigationMode:'select'|'pan';running:boolean;
  /** 3D eye-level view (standing under the canopy). */
  eyeLevel:boolean;onToggleEyeLevel?:()=>void;
- displayOpen:boolean;sunOpen:boolean;overlayOpen:boolean;
- /** Buttons of the loaded modules (e.g. photo match, electrical), placed around the image overlay button. */
+ displayOpen:boolean;sunOpen:boolean;
+ /** Buttons of the loaded modules (e.g. photo match and electrical). */
  tools:ViewportTool[];
  onTop:()=>void;on3d:()=>void;onSelectMode:()=>void;onTogglePan:()=>void;onFit:()=>void;
  viewRotation?:number;horizonActive?:boolean;onViewRotation?:(deg:number)=>void;onToggleHorizon?:()=>void;onResetRotation?:()=>void;
  onDownload:(options:LayoutImageOptions)=>void;downloadDisabled:boolean;
  downloadSiteId?:string;downloadHasBase:boolean;downloadBaseVisible:boolean;downloadGridVisible:boolean;
- onToggleDisplay?:()=>void;onToggleSun:()=>void;onToggleOverlay:()=>void;
+ onToggleDisplay?:()=>void;onToggleSun:()=>void;
  /** 2D measuring: the tool in use, how many measurements are shown, and their buttons. */
  measureTool:MeasureTool|null;measureCount:number;onMeasure:(tool:MeasureTool)=>void;onClearMeasures:()=>void;
  /** 2D: line up the picked areas (grey until two or more are picked). */
  align?:{count:number;keyName:string;onAlign:(edge:AlignEdge)=>void};
 };
-export type ViewportTool={key:string;icon:string;label:string;tooltip:string;disabled:boolean;beforeOverlay?:boolean;onClick:()=>void};
+export type ViewportTool={key:string;icon:string;label:string;tooltip:string;disabled:boolean;leading?:boolean;onClick:()=>void};
 const toolButton=(t:ViewportTool)=><button key={t.key} className="icon-button" aria-label={t.label} data-tooltip={t.tooltip} disabled={t.disabled} onClick={t.onClick}><Icon name={t.icon}/></button>;
-/** Centered floating canvas toolbar island: 2D/3D (+ eye level in 3D) | select, pan & fit | rotate canvas | align (2D) | measure | display & sun | photo match, overlay, electrical. */
+/** Centered floating tools for canvas viewing, measuring, and add-ons. */
 export function ViewportTools(p:Props){
- return <div className="viewport-tools canvas-island" role="toolbar" aria-label={tx('画布工具')}>
+ const toolbar=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  const element=toolbar.current,viewport=element?.closest<HTMLElement>('.viewport');
+  if(!element||!viewport)return;
+  const update=()=>viewport.style.setProperty('--canvas-toolbar-height',`${element.offsetHeight}px`);
+  const observer=new ResizeObserver(update);
+  observer.observe(element);
+  update();
+  return()=>{observer.disconnect();viewport.style.removeProperty('--canvas-toolbar-height');};
+ },[]);
+ return <div ref={toolbar} className="viewport-tools canvas-island" role="toolbar" aria-label={tx('画布工具')}>
   <nav className="island-seg" aria-label={tx('视角')}>
    <button title={tx('俯视布置')} aria-label={tx('俯视布置')} className={p.mode === "top" ? "active" : ""} disabled={p.drawing} onClick={p.onTop}>2D</button>
    <button title={tx('三维查看')} aria-label={tx('三维查看')} className={p.mode === "3d" ? "active" : ""} disabled={p.drawing} onClick={p.on3d}>3D</button>
@@ -51,9 +62,7 @@ export function ViewportTools(p:Props){
   {p.onToggleDisplay&&<button className={`icon-button ${p.displayOpen?'active':''}`} data-display-trigger data-tooltip={tx('显示设置')} aria-label={tx('显示设置')} aria-expanded={p.displayOpen} disabled={p.drawing} onClick={p.onToggleDisplay}><Icon name="layers"/></button>}
   {!p.viewOnly&&<>{p.mode==='3d'&&<><button className={`icon-button ${p.sunOpen?'active':''}`} data-display-trigger data-tooltip={tx('日照与阴影')} aria-label={tx('日照与阴影')} aria-expanded={p.sunOpen} disabled={p.drawing} onClick={p.onToggleSun}><Icon name="sun"/></button>
   <span className="tool-divider" aria-hidden="true"/></>}
-  {p.tools.filter(t=>t.beforeOverlay).map(t=>toolButton({...t,disabled:t.disabled||!!p.drawing}))}
-  <button className={"icon-button"+(p.overlayOpen?" active":"")} aria-label={tx('叠加底图')} data-tooltip={tx('叠加底图')} aria-expanded={p.overlayOpen} disabled={p.drawing} onClick={p.onToggleOverlay}><Icon name="underlay-plan"/></button>
-  {p.tools.filter(t=>!t.beforeOverlay).map(t=>toolButton({...t,disabled:t.disabled||!!p.drawing}))}</>}
+  {[...p.tools].sort((a,b)=>Number(!!b.leading)-Number(!!a.leading)).map(t=>toolButton({...t,disabled:t.disabled||!!p.drawing}))}</>}
   <LayoutImageMenu mode={p.mode} viewRotation={p.viewRotation??0} disabled={!!p.drawing||p.running||p.downloadDisabled} siteId={p.downloadSiteId} hasBase={p.downloadHasBase} baseVisible={p.downloadBaseVisible} gridVisible={p.downloadGridVisible} onDownload={p.onDownload}/>
  </div>;
 }
@@ -68,24 +77,26 @@ function CanvasRotateMenu({viewRotation,horizonActive,disabled,onViewRotation,on
  viewRotation:number;horizonActive:boolean;disabled:boolean;onViewRotation?:(deg:number)=>void;onToggleHorizon?:()=>void;onResetRotation?:()=>void;
 }){
  const [open,setOpen]=useState(false);
- const [draft,setDraft]=useState(()=>String(Number(viewRotation.toFixed(1))));
  const anchor=useRef<HTMLDivElement>(null);
  const panel=useRef<HTMLElement>(null);
  const trigger=useRef<HTMLButtonElement>(null);
  const panelId=useId();
  useEffect(()=>{if(disabled||horizonActive)setOpen(false);},[disabled,horizonActive]);
- useEffect(()=>{setDraft(String(Number(viewRotation.toFixed(1))));},[viewRotation]);
  useEffect(()=>{
   if(!open)return;
   const outside=(event:PointerEvent)=>{
-   if(event.target instanceof Node&&!anchor.current?.contains(event.target)&&!panel.current?.contains(event.target))setOpen(false);
+   if(event.target instanceof Node&&!anchor.current?.contains(event.target)&&!panel.current?.contains(event.target)){
+    const focused=document.activeElement;
+    if(focused instanceof HTMLElement&&panel.current?.contains(focused))focused.blur();
+    setOpen(false);
+   }
   };
   const escape=(event:KeyboardEvent)=>{
    if(event.key!=='Escape')return;
    event.preventDefault();
    event.stopImmediatePropagation();
    setOpen(false);
-   trigger.current?.focus({preventScroll:true});
+   requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
   };
   document.addEventListener('pointerdown',outside,true);
   document.addEventListener('keydown',escape,true);
@@ -100,23 +111,12 @@ function CanvasRotateMenu({viewRotation,horizonActive,disabled,onViewRotation,on
   setOpen(false);
   trigger.current?.focus({preventScroll:true});
  }
- function commitDraft(raw:string){
-  const n=Number(raw);
-  if(Number.isFinite(n)&&onViewRotation){
-   const next=normalizeAngle(n);
-   onViewRotation(next);
-   setDraft(String(Number(next.toFixed(1))));
-  }else{
-   setDraft(String(Number(viewRotation.toFixed(1))));
-  }
- }
  return <div className="layout-image-anchor" ref={anchor}>
   <button ref={trigger} className={`icon-button${open||horizonActive||rotated?' active':''}`} type="button"
    aria-label={tx('旋转画布')} data-tooltip={horizonActive?tx('退出标定水平'):tx('旋转画布')}
    aria-haspopup="dialog" aria-controls={open?panelId:undefined} aria-expanded={open} disabled={disabled}
    onClick={()=>{
     if(horizonActive){onToggleHorizon?.();return;}
-    if(!open)setDraft(String(Number(viewRotation.toFixed(1))));
     setOpen(v=>!v);
    }}><Icon name="level-view"/></button>
   {viewport&&createPortal(<section ref={panel} className="image-overlay-panel canvas-rotate-menu" id={panelId} role="dialog" aria-label={tx('旋转画布')}>
@@ -124,22 +124,13 @@ function CanvasRotateMenu({viewRotation,horizonActive,disabled,onViewRotation,on
    <label className="canvas-rotate-field">
     <span>{tx('旋转角度')}</span>
     <span className="canvas-rotate-input">
-     <input data-1p-ignore="true" type="number" min={-180} max={180} step={0.5} aria-label={tx('画布旋转角度 °')}
-      value={draft}
-      onChange={e=>{
-       const val=e.target.value;
-       setDraft(val);
-       const n=Number(val);
-       if(val.trim()!==''&&Number.isFinite(n)&&n>=-360&&n<=360)onViewRotation?.(normalizeAngle(n));
-      }}
-      onBlur={()=>commitDraft(draft)}
-      onKeyDown={e=>{if(e.key==='Enter'){commitDraft(draft);close();}}}/>
+     <AngleInput label={tx('画布旋转角度 °')} value={viewRotation} onCommit={n=>onViewRotation?.(normalizeAngle(n))} onEnter={close}/>
      <small>°</small>
     </span>
    </label>
    <div className="canvas-rotate-actions">
     {onToggleHorizon&&<button type="button" className="canvas-rotate-action" onClick={()=>{setOpen(false);onToggleHorizon();}}><Icon name="horizon-pick"/><span>{tx('图上标定水平')}</span></button>}
-    <button type="button" className="canvas-rotate-action" disabled={!rotated} onClick={()=>{onResetRotation?.();onViewRotation?.(0);close();}}><Icon name="reset"/><span>{tx('恢复正北')}</span></button>
+    <button type="button" className="canvas-rotate-action" disabled={!rotated} onClick={()=>{if(onResetRotation)onResetRotation();else onViewRotation?.(0);close();}}><Icon name="reset"/><span>{tx('恢复正北')}</span></button>
    </div>
   </section>,viewport)}
  </div>;

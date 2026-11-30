@@ -21,7 +21,7 @@ export type RoofDesign = {
 export const newRoof = (name=tx('屋面 1')):RoofDesign => ({id:newId(),name,x:0,z:0,yaw:0,roof:{...defaultRoof},moduleId:standardModuleId,moduleSpec:{...defaultModule},layoutOptions:{portrait:true,tilt:20,edge:.5,gap:1,maxColumns:18,tableRows:1,spacingMode:'solar',rowGap:0},flatHeight:20,wallHeight:1.2,obstacles:[],arrays:[],layoutSignature:'',layoutMessage:'',previous:null});
 // New geometry starts empty; only editable design preferences are inherited.
 export function roofFromPrevious(previous:RoofDesign,name:string):RoofDesign {
- return {...newRoof(name),northAngle:previous.northAngle,moduleId:previous.moduleId,moduleSpec:{...previous.moduleSpec},layoutOptions:{...structuredClone(previous.layoutOptions),layoutArea:undefined,layoutAreaEnabled:undefined},pitch:previous.pitch?{...previous.pitch,spans:undefined}:undefined,flatHeight:previous.flatHeight,wallHeight:previous.wallHeight};
+ return {...newRoof(name),northAngle:previous.northAngle,moduleId:previous.moduleId,moduleSpec:{...previous.moduleSpec},layoutOptions:{...structuredClone(previous.layoutOptions),roofEdge:undefined,layoutArea:undefined,layoutAreaEnabled:undefined},pitch:previous.pitch?{...previous.pitch,spans:undefined}:undefined,flatHeight:previous.flatHeight,wallHeight:previous.wallHeight};
 }
 export function carportFromPrevious(previous:RoofDesign,name:string):RoofDesign {
  return {...roofFromPrevious(previous,name),pitch:undefined,carport:{...(previous.carport??defaultCarport)},wallHeight:0,moduleId:previous.moduleSpec.kind==='lightweight'?undefined:previous.moduleId,moduleSpec:{...(previous.moduleSpec.kind==='lightweight'?defaultModule:previous.moduleSpec),kind:'standard'}};

@@ -1,8 +1,8 @@
 import {expect,it} from 'vitest';
-import {autoLayout,layoutDirection,tableSpacing} from './auto-layout';
+import {autoLayout,layoutDirection,roofEdgeAzimuth,tableSpacing} from './auto-layout';
 import {defaultArrays,defaultModule,detect} from './domain';
 import {insidePolygon} from './polygon';
-import {newRoof,worldArray} from './roof-project';
+import {geographicYaw,newRoof,toWorld,worldArray} from './roof-project';
 import {panelOrientation} from './project-statistics';
 import {layoutMarker,layoutMarkerBadge} from './layout-direction';
 import {recommendedGap} from './solar';
@@ -25,6 +25,37 @@ it('车棚起排边翻转，标记与起排位置同向',()=>{
  expect(a.segments[3][1]).toBe(-r.roof.depth/2);expect(b.segments[3][1]).toBe(r.roof.depth/2);
  expect(a.segments[0][3]).toBeGreaterThan(a.segments[0][1]);expect(b.segments[0][3]).toBeLessThan(b.segments[0][1]);
  expect(layoutMarker({...r,carport:undefined,pitch:{kind:'single',axis:'z',high:1,percent:10,eave:3.5}})).toBeUndefined();
+});
+
+it('斜边布置跟随实际多边形边，地理朝向独立于屋面旋转',()=>{
+ const outline=[{x:-18,z:-11},{x:18,z:-6},{x:18,z:11},{x:-18,z:11}];
+ const roof={width:36,depth:22,outline};
+ const r={...newRoof(),x:3,z:4,yaw:.3,northAngle:15,roof};
+ const base={...r.layoutOptions,tilt:20,wallHeight:0,roofYaw:geographicYaw(r)};
+ const bearing=Math.atan2(5,36)*180/Math.PI;
+ expect(roofEdgeAzimuth(roof,0)).toBeCloseTo(bearing);
+ expect(roofEdgeAzimuth({...roof,outline:[outline[1],outline[0],outline[3],outline[2]]},0)).toBeCloseTo(bearing);
+ for(const [options,expected] of [
+  [{...base,roofEdge:0},(360+bearing-r.yaw*180/Math.PI-r.northAngle)%360],
+  [{...base,azimuth:180},180],
+ ] as const){
+  const {count,arrays}=autoLayout(roof,[],options);
+  expect(count).toBeGreaterThan(0);
+  expect(detect(arrays,[],roof)).toEqual([]);
+  for(const a of arrays){
+   const {azimuth}=panelOrientation(worldArray(a,r));
+   expect(azimuth).not.toBeNull();
+   expect(((azimuth??NaN)-r.northAngle+360)%360).toBeCloseTo(expected);
+  }
+  expect(tableSpacing(options,roof).actual).toBeCloseTo(recommendedGap(defaultModule.length,20,expected));
+  const marker=layoutMarker({...r,layoutOptions:options})!;
+  const [x,z,bx,bz]=marker.segments[0];
+  expect((Math.atan2(bx-x,-(bz-z))*180/Math.PI-r.northAngle+360)%360).toBeCloseTo(expected);
+  if('roofEdge' in options){
+   const a=toWorld(outline[0],r),b=toWorld(outline[1],r);
+   expect(marker.referenceEdge).toEqual([a.x,a.z,b.x,b.z]);
+  }else expect(marker.referenceEdge).toBeUndefined();
+ }
 });
 
 it('组件朝向标记随屋面尺寸按相同比例缩放',()=>{

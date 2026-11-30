@@ -3,7 +3,7 @@ import {tx} from './i18n';
 import {createPanelOcclusion,type ShadowCaster} from './panel-occlusion';
 import {activeLayoutArea,layoutAreaProblem} from './layout-area';
 import {centerLayout} from './center-layout';
-import {polygonContains,type Footprint} from './polygon';
+import {polygonContains,signedArea,type Footprint} from './polygon';
 import {buildingContext} from './building-top';
 import {pitchedShadowZones} from './pitched-shadow-zones';
 import { MAX_FLAT_TABLE_ROWS, MAX_PROJECT_PANELS } from './project-limits';
@@ -21,7 +21,7 @@ export type LayoutOptions = {
   shadowIgnored?:boolean;
   carport?:CarportOptions;
   pitch?: RoofPitch;
-  direction?: number; azimuth?: number; azimuthMode?: 'auto' | 'manual'; portrait: boolean; tilt: number; edge: number; ridgeEdge?: number; gap: number; maxColumns: number;
+  direction?: number; roofEdge?: number; azimuth?: number; azimuthMode?: 'auto' | 'manual'; portrait: boolean; tilt: number; edge: number; ridgeEdge?: number; gap: number; maxColumns: number;
   roofYaw?: number; limit?: number; wallHeight?: number; module?: ModuleSpec; tableRows?: number;
   layoutArea?:import("./domain").Point[];layoutAreaEnabled?:boolean;
   frontHeight?:number;
@@ -33,15 +33,25 @@ export type LayoutOptions = {
 export const DEFAULT_WORKBENCH_ALIGNMENT='center';
 export const layoutDirection=(o:Pick<LayoutOptions,'direction'|'portrait'>)=>o.direction??(o.portrait?0:1);
 export const normalizeAzimuth=(degrees:number)=>((degrees%360)+360)%360;
-export const layoutAzimuth=(o:LayoutOptions)=>o.azimuth===undefined
- ? normalizeAzimuth(180+90*layoutDirection(o)-(o.roofYaw??0)*180/Math.PI)
+/** Direction facing out from an actual roof edge, in roof-local degrees. */
+export function roofEdgeAzimuth(roof:Footprint,index:number){
+ const outline=roof.outline;
+ if(!outline)return index*90;
+ const a=outline[index],b=outline[(index+1)%outline.length];
+ const bearing=Math.atan2(b.z-a.z,b.x-a.x)*180/Math.PI;
+ return normalizeAzimuth(bearing+(signedArea(outline)<0?180:0));
+}
+export const localLayoutAzimuth=(o:LayoutOptions,roof?:Footprint)=>o.azimuth===undefined
+ ? o.roofEdge!==undefined&&roof?roofEdgeAzimuth(roof,o.roofEdge):normalizeAzimuth(180+90*layoutDirection(o))
+ : normalizeAzimuth(o.azimuth+(o.roofYaw??0)*180/Math.PI);
+export const layoutAzimuth=(o:LayoutOptions,roof?:Footprint)=>o.azimuth===undefined
+ ? normalizeAzimuth(localLayoutAzimuth(o,roof)-(o.roofYaw??0)*180/Math.PI)
  : normalizeAzimuth(o.azimuth);
-export const localLayoutAzimuth=(o:LayoutOptions)=>normalizeAzimuth(layoutAzimuth(o)+(o.roofYaw??0)*180/Math.PI);
-export function tableSpacing(options: LayoutOptions) {
+export function tableSpacing(options: LayoutOptions,roof?:Footprint) {
   const module = options.module ?? defaultModule;
   const rows = options.tableRows ?? 1;
   const slopeLength = rows * module.length + (rows - 1) * module.gap;
-  const recommended = recommendedGap(slopeLength, options.tilt, layoutAzimuth(options),options.shadowLatitude);
+  const recommended = recommendedGap(slopeLength, options.tilt, layoutAzimuth(options,roof),options.shadowLatitude);
   const requested = options.rowGap ?? 0;
   const actual = options.spacingMode === 'manual' ? requested : Math.max(requested, recommended);
   return { recommended, actual, shortened: actual < recommended };
@@ -65,11 +75,12 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
   if(!['edge','center'].includes(options.alignment??'edge'))throw new Error(tx('布置对齐方式无效'));
   const q=layoutDirection(options);if(!Number.isInteger(q)||q<0||q>3)throw new Error(tx('组件朝向无效'));
   if(options.azimuth!==undefined&&(!Number.isFinite(options.azimuth)||options.azimuth<0||options.azimuth>=360))throw new Error(tx('组件朝向无效'));
-  const azimuth=options.azimuth===undefined?(180+90*q)%360:localLayoutAzimuth(options);
+  if(options.roofEdge!==undefined&&(!Number.isInteger(options.roofEdge)||options.roofEdge<0||options.roofEdge>=(roof.outline?.length??4)))throw new Error(tx('组件朝向无效'));
+  const azimuth=localLayoutAzimuth(options,roof);
   const angle=(azimuth-180)*Math.PI/180;
-  const rotated=options.azimuth!==undefined&&Math.abs(Math.sin(2*angle))>1e-7;
+  const rotated=Math.abs(Math.sin(2*angle))>1e-7;
   const turned=Math.abs(Math.cos(angle))<1e-7;
-  const spacing = tableSpacing(options), rowGap = spacing.actual;
+  const spacing = tableSpacing(options,roof), rowGap = spacing.actual;
   const occlusion=createPanelOcclusion(roof,obstacles,options.wallHeight??.32,yaw,winter,neighbors);
   const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
   const localRoof=rotated?{width:roof.width*c+roof.depth*s,depth:roof.width*s+roof.depth*c}:turned?{width:roof.depth,depth:roof.width}:roof;
@@ -166,7 +177,8 @@ export function autoLayout(roof:Footprint,obstacles:Obstacle[],options:LayoutOpt
    const x=v.x-host.x,z=v.z-host.z;
    return {x:x*cHost-z*sHost,z:x*sHost+z*cHost,y:v.y-ctx.height};
   })}));
-  const upper=baseAutoLayout(host,ctx.objects,{...options,layoutArea:hostArea,pitch:undefined,carport:undefined,wallHeight:0,tilt:top.tilt,edge:top.edge,tableRows:Math.min(MAX_FLAT_TABLE_ROWS,options.tableRows??1),roofYaw:(options.roofYaw??0)+host.yaw,limit:limit-count},hostCasters);
+  const edgeDirection=options.roofEdge!==undefined?{roofEdge:undefined,azimuth:layoutAzimuth(options,roof)}:{};
+  const upper=baseAutoLayout(host,ctx.objects,{...options,...edgeDirection,layoutArea:hostArea,pitch:undefined,carport:undefined,wallHeight:0,tilt:top.tilt,edge:top.edge,tableRows:Math.min(MAX_FLAT_TABLE_ROWS,options.tableRows??1),roofYaw:(options.roofYaw??0)+host.yaw,limit:limit-count},hostCasters);
   const c=Math.cos(host.yaw),s=Math.sin(host.yaw);
   for(const a of upper.arrays)arrays.push({...a,id:`top-${host.id}-${a.id}`,name:tx('{0} 顶部 {1}',host.name,a.name),hostObstacleId:host.id,x:host.x+a.x*c+a.z*s,z:host.z-a.x*s+a.z*c,azimuth:a.azimuth-host.yaw*180/Math.PI,elevation:ctx.height+(a.elevation??0),...(a.surface?{surface:{...a.surface,height:a.surface.height+ctx.height}}:{})});
   count+=upper.count;capped=capped||!!upper.capped;

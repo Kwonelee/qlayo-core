@@ -1,3 +1,4 @@
+import {NumericInput} from './numeric-input';
 import {BaseImageClip} from './base-image-clip';
 import {Icon} from './workbench-ui';
 import type {BaseImage} from './base-image';
@@ -37,7 +38,7 @@ export function LineTools({view,tool,setTool,solve,change,northAngle,openGuide}:
   {rows.map(([k,label,n],i)=><div className="photo-step" key={k}><button aria-pressed={tool===k} onClick={()=>setTool(k)}><span className="photo-step-number" style={{background:colors[k]}} aria-hidden="true">{done[k]?'✓':i+1}</span><span className="photo-step-label">{label}</span><span className="photo-step-count">{n}</span></button><button aria-label={tx('示例：{0}',label)} title={tx('示例：{0}',label)} onClick={()=>openGuide(i)}><Icon name="info"/></button><button aria-label={tx('清除{0}',label)} title={tx('清除{0}',label)} onClick={()=>clear(k)}><Icon name="trash"/></button></div>)}
   {isLineTool(tool)&&<small>{hints[tool]()}</small>}
   {next&&<button className="photo-next" onClick={()=>setTool(next)}>{tx('下一步：{0}',rows.find(r=>r[0]===next)![1])}<Icon name="next"/></button>}
-  {lines.filter(l=>l.kind==='measure').map((l,i)=>{const check=solve?.checks.find(c=>c.id===l.id);return <label key={l.id}>{tx('尺寸 {0} · 实际长度 m',i+1)}<input data-1p-ignore type="number" min="0.1" max="500" step="0.01" value={l.meters??''} onChange={e=>{const meters=Number(e.target.value);change({lines:lines.map(x=>x.id===l.id?{...x,meters:meters>0&&meters<=500?meters:undefined}:x)});}}/>{check&&Number.isFinite(check.measured)&&<small>{tx('照片量得 {0} m，相差 {1}%',check.measured.toFixed(2),(Math.abs(check.measured/check.meters-1)*100).toFixed(1))}</small>}</label>;})}
+  {lines.filter(l=>l.kind==='measure').map((l,i)=>{const check=solve?.checks.find(c=>c.id===l.id);return <label key={l.id}>{tx('尺寸 {0} · 实际长度 m',i+1)}<NumericInput allowEmpty min="0.1" max="500" step="0.01" value={l.meters??''} onChange={e=>{const meters=Number(e.target.value);change({lines:lines.map(x=>x.id===l.id?{...x,meters:meters>0&&meters<=500?meters:undefined}:x)});}}/>{check&&Number.isFinite(check.measured)&&<small>{tx('照片量得 {0} m，相差 {1}%',check.measured.toFixed(2),(Math.abs(check.measured/check.meters-1)*100).toFixed(1))}</small>}</label>;})}
   <LensField view={view} change={change}/>
   {camera&&<CameraInfo camera={camera} northAngle={northAngle} errorLabel={tx('线条误差 {0} px',camera.rmse.toFixed(1))}/>}
   {!!solve?.missing.length&&<div className="photo-missing"><strong>{tx('还需要：')}</strong><ol>{solve.missing.map(t=><li key={t}>{t}</li>)}</ol></div>}

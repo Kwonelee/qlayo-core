@@ -16,6 +16,7 @@ type Props=TopBarState&{
  saveNotice?:{text:string;error?:boolean;id:number}|null;onDismissSaveNotice?:()=>void;
  fileInput:RefObject<HTMLInputElement|null>;
  onHome:()=>void;onDeliver?:()=>void;onSave:()=>void;onSettings:()=>void;
+ overlayOpen:boolean;onToggleOverlay:()=>void;
  onNewProject:()=>void;
  /** Opens the AI design page with this project; left out when that page is not part of the app (free version). */
  onAiLayout?:()=>void;onLogout:()=>void;onLanguage?:()=>void;
@@ -35,14 +36,15 @@ export function TopBar(p:Props){
   </div>
   {!p.viewOnly&&<div className="rail-group design-tabs" role="navigation" aria-label={tx('设计步骤')}>
    {steps.map(([id,label,icon])=>{
-    const active=p.panel===id&&!p.collapsed;
-    return <button key={id} data-tone={id} className={`rail-tab${active?' active':''}`} aria-label={label} title={label} aria-haspopup={id==='report'&&coreEdition?'dialog':undefined} aria-current={p.panel===id?'step':undefined} onClick={()=>p.onSelectStep(id)}>
+    const active=p.panel===id&&!p.collapsed&&!p.overlayOpen;
+    return <button key={id} data-tone={id} className={`rail-tab${active?' active':''}`} aria-label={label} title={label} aria-haspopup={id==='report'&&coreEdition?'dialog':undefined} aria-current={active?'step':undefined} onClick={()=>p.onSelectStep(id)}>
      <Icon name={icon}/>
      <small>{label}</small>
     </button>;
    })}
   </div>}
   <div className="rail-group rail-bottom top-actions">
+   {!p.viewOnly&&<button type="button" className={`rail-btn rail-tab rail-utility icon-button${p.overlayOpen?' active':''}`} aria-label={tx('叠加底图')} title={tx('叠加底图')} aria-expanded={p.overlayOpen} disabled={running||imageOpen} onClick={p.onToggleOverlay}><Icon name="underlay-plan"/><small>{tx('底图')}</small></button>}
    {!p.viewOnly&&<div className="rail-save-wrap rail-save-action">
     <button className={`rail-btn rail-tab rail-utility icon-button${p.saveNotice?.error?' is-error':''}`} disabled={saving||importing} aria-label={saving?tx('保存中…'):tx('保存项目')} aria-busy={saving} data-tooltip={saving?tx('保存中…'):`${tx('保存项目')} · ${isMac?'⌘S':'Ctrl+S'}`} onClick={p.onSave}>
      <Icon name="save"/><small>{tx('保存')}</small>
