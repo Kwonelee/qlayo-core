@@ -1,4 +1,4 @@
-import {winterRays} from './solar';
+import {layoutShadowRays} from './shadow-check';
 import {pitchedShadowZones} from './pitched-shadow-zones';
 import {hitsShadow} from './shadow-zones';
 import {MAX_PROJECT_PANELS} from './project-limits';
@@ -14,7 +14,7 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
  // ridge: setback at the ridge (gable) or the high side (single slope); o.edge: everywhere else (including interior gutters).
  const p=o.pitch!,ridge=o.ridgeEdge??o.edge,m=o.module??defaultModule,rows=o.tableRows??1,limit=o.limit??MAX_PROJECT_PANELS;
  if(!validPitch(p,roof)||!validModule(m)||![roof.width,roof.depth,o.edge,ridge,o.gap,o.rowGap??0].every(Number.isFinite)||roof.width<=0||roof.depth<=0||o.edge<0||ridge<0||o.gap<0||(o.rowGap??0)<0||!Number.isInteger(rows)||rows<1||rows>6||!Number.isInteger(o.maxColumns)||o.maxColumns<1||o.maxColumns>100||!Number.isInteger(limit)||limit<0||limit>MAX_PROJECT_PANELS)throw new Error(tx('标准组件坡面布置参数无效'));
- const forbidden=pitchedShadowZones(roof,objects,p,o.roofYaw??0,winterRays(o.shadowLatitude),0,o.wallHeight);
+ const forbidden=o.shadowWindow?[]:pitchedShadowZones(roof,objects,p,o.roofYaw??0,layoutShadowRays(o),0,o.wallHeight);
  const turned=!o.portrait,local=(x:number,z:number)=>turned?{x:-z,z:x}:{x,z};
  const roofW=turned?roof.depth:roof.width,roofD=turned?roof.width:roof.depth;
  const arrays:PVArray[]=[];let count=0;

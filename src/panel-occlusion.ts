@@ -1,7 +1,7 @@
 import {corners,geometry,type Point,type Params,type Obstacle} from './domain';
 import {convexHull,parapets,type ShadowZone} from './shadow-zones';
 import type {Footprint} from './polygon';
-import type {SunRay} from './solar';
+import type {ShadowRays,SunRay} from './solar';
 
 type Vertex=Point&{y:number};
 export type ShadowCaster={id:string;name:string;vertices:Vertex[]};
@@ -41,9 +41,26 @@ function projectCaster(vertices:Vertex[],plane:Plane,sun:SunRay):Point[]{
  return convexHull(clipped.map(p=>{const t=Math.max(0,(p.y-plane.sx*p.x-plane.sz*p.z-plane.h)/d);return {x:p.x-t*sun.x,z:p.z-t*sun.z};}));
 }
 
-export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeight:number,roofYaw:number,rays:readonly SunRay[],neighbors:readonly ShadowCaster[]=[]){
+function frontFacingEnvelope(rays:readonly SunRay[],plane:Plane){
+ const incidence=(r:SunRay)=>r.y-plane.sx*r.x-plane.sz*r.z;
+ // Clip directions to the illuminated side of the panel. A near-tangent ray
+ // bounds the projection before the shadow polygon is clipped to the receiver.
+ const minimum=1e-7;
+ return rays.flatMap((a,i)=>{
+  const b=rays[(i+1)%rays.length],da=incidence(a)-minimum,db=incidence(b)-minimum;
+  const result=da>=0?[a]:[];
+  if((da<0)!==(db<0)){
+   const t=da/(da-db);
+   result.push({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y),z:a.z+t*(b.z-a.z)});
+  }
+  return result;
+ });
+}
+
+export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeight:number,roofYaw:number,rays:ShadowRays,neighbors:readonly ShadowCaster[]=[]){
  const c=Math.cos(roofYaw),s=Math.sin(roofYaw);
- const sunlight=rays.filter(r=>r.y>1e-6).map(r=>({x:r.x*c-r.z*s,y:r.y,z:r.x*s+r.z*c}));
+ const rotate=(r:SunRay)=>({x:r.x*c-r.z*s,y:r.y,z:r.x*s+r.z*c});
+ const sunlight=rays.filter(r=>r.y>1e-6).map(rotate),envelopes=rays.envelopes?.map(group=>group.map(rotate));
  const localCasters=[...objects.filter(o=>o.kind!=='keepout'),...parapets(roof,wallHeight)].filter(o=>o.height>0).map(o=>{
   const base=corners(o),bottom=o.baseHeight??0;
   return {id:o.id,name:o.name,vertices:[...base.map(p=>({...p,y:bottom})),...base.map(p=>({...p,y:bottom+o.height}))]};
@@ -53,7 +70,12 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
  function projections(plane:Plane):Projection[]{
   const key=[plane.sx,plane.sz,plane.h].map(v=>v.toFixed(9)).join('/'),existing=cache.get(key);if(existing)return existing;
   const result:Projection[]=[];
-  for(const caster of casters)for(const sun of sunlight){const points=projectCaster(caster.vertices,plane,sun);if(points.length>=3&&polygonArea(points)>1e-8)result.push({id:caster.id,name:caster.name,points,...bounds(points)});}
+  const groups=envelopes?envelopes.map(group=>frontFacingEnvelope(group,plane)):sunlight.map(sun=>[sun]);
+  for(const caster of casters)for(const group of groups){
+   const projected=group.flatMap(sun=>projectCaster(caster.vertices,plane,sun));
+   const points=group.length>1?convexHull(projected):projected;
+   if(points.length>=3&&polygonArea(points)>1e-8)result.push({id:caster.id,name:caster.name,points,...bounds(points)});
+  }
   if(cache.size>=64)cache.delete(cache.keys().next().value!);cache.set(key,result);return result;
  }
  function evaluate(a:Params,collect:boolean):ShadowZone[]|boolean{
@@ -75,7 +97,7 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
    }
   }
   if(!collect)return false;
-  return [...regions].map(([id,region])=>({id:`panel-shadow-${id}`,name:`${region.name} · ${rays.length>1?'冬至采样':'当前'}组件遮挡`,points:convexHull(region.points),topOnly:true}));
+  return [...regions].map(([id,region])=>({id:`panel-shadow-${id}`,name:`${region.name} · ${rays.envelopes?'阴影校核':rays.length>1?'冬至采样':'当前'}组件遮挡`,points:convexHull(region.points),topOnly:true}));
  }
  function planeRegions(plane:Plane,boundary:Point[]):ShadowZone[]{
   const clip=convexHull(boundary),box=bounds(clip);

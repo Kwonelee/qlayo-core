@@ -45,8 +45,8 @@ export function SunLocation({value,onChange,address='',onDraftChange}:Props&{add
 export function SunDateTime({value,onChange,previewTime,onPreview}:Props&{
  previewTime:string|null;onPreview:(time:string|null)=>void;
 }){
- const {date,latitude,longitude,utcOffset}=value;
- const minutes=useMemo(()=>daylightMinutes({date,latitude,longitude,utcOffset}),[date,latitude,longitude,utcOffset]);
+ const {date,latitude,longitude,utcOffset,timeZone}=value;
+ const minutes=useMemo(()=>daylightMinutes({date,latitude,longitude,utcOffset,timeZone}),[date,latitude,longitude,utcOffset,timeZone]);
  const [playing,setPlaying]=useState(false);
  const timer=useRef<number|undefined>(undefined);
  const drag=useRef<{pointer:number;time?:string}|null>(null);

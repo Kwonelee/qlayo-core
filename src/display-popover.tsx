@@ -5,6 +5,7 @@ import type {PerformanceReport} from './render-options';
 import {Icon} from './workbench-ui';
 import {tx} from './i18n';
 import {setColourBlind,useColourBlind} from './colour-vision';
+import {layoutShadowRays,projectShadowWindow,shadowCheckLabel} from './shadow-check';
 
 type Props={
  directionMarkerStyle:import('./direction-marker-style').DirectionMarkerStyle;onDirectionMarkerStyle:(v:import('./direction-marker-style').DirectionMarkerStyle)=>void;
@@ -23,6 +24,7 @@ const devMode=()=>new URLSearchParams(location.search).has('dev');
 /** Sun date/time and shadow view: these change the shadows, so they are kept apart from display settings. */
 export function SunPopover(props:SunProps){
  const location=props.sunSettings.locationName??locationNote(props.sunSettings);
+ const rule=props.sunSettings;
  return <section className="display-popover sun-popover" aria-label={tx('日照与阴影')}>
   <header><strong>{tx('日照与阴影')}</strong><button className="icon-button" title={tx('关闭日照与阴影')} aria-label={tx('关闭日照与阴影')} onClick={props.onClose}><Icon name="close"/></button></header>
   <p className="sun-readout">{location}</p>
@@ -30,10 +32,10 @@ export function SunPopover(props:SunProps){
    <input type="checkbox" role="switch" checked={props.showShadows} onChange={e=>props.onShowShadows(e.target.checked)}/>
   </label>
   {props.showShadows&&<SunDateTime value={props.sunSettings} onChange={props.onSunSettings} previewTime={props.previewTime} onPreview={props.onPreviewTime}/>}
-  <label className="sun-layer"><span><i className="sun-swatch winter" aria-hidden="true"/>{tx('冬至校核范围')}</span>
+  <label className="sun-layer"><span><i className="sun-swatch winter" aria-hidden="true"/>{tx('阴影校核')}</span>
    <input type="checkbox" role="switch" checked={props.showWinterCheck} onChange={e=>props.onShowWinterCheck(e.target.checked)}/>
   </label>
-  {props.showWinterCheck&&<p className="sun-readout">{tx('冬至 9–15 时 · 真太阳时')}{Math.abs(props.sunSettings.latitude)>=66.5&&<> · {tx('所在地冬至可能为极夜，当前冬至校核不适用，请另定设计时段。')}</>}</p>}
+  {props.showWinterCheck&&<p className="sun-readout">{shadowCheckLabel(rule)}{!layoutShadowRays({shadowLatitude:rule.latitude,shadowWindow:projectShadowWindow(rule)}).length&&<> · {tx('选定校核时段没有有效日照')}</>}</p>}
  </section>;
 }
 

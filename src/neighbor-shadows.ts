@@ -7,7 +7,8 @@ import {maxRoofHeight,roofHeight,roofGradient} from './pitched-roof';
 import {createPanelOcclusion,type ShadowCaster} from './panel-occlusion';
 import {geographicYaw,toLocal,toWorld,type RoofDesign} from './roof-project';
 import {parapets} from './shadow-zones';
-import {winterRays,type SunRay} from './solar';
+import type {ShadowRays} from './solar';
+import {layoutShadowRays} from './shadow-check';
 
 const ground=-3.5;
 export const roofShadowDatum=(r:RoofDesign)=>r.pitch||r.carport?0:(r.flatHeight??3.5)-3.5;
@@ -29,7 +30,7 @@ function roofPlanes(r:RoofDesign,trimParapet=false){
 /** Adjacent building prisms, transformed to the receiver's panel coordinates. */
 export const layoutShadowSources=(roofs:readonly RoofDesign[],includeAll:boolean)=>includeAll?roofs:roofs.filter(roof=>roof.shadingOnly);
 
-export function neighborShadowCasters(receiver:RoofDesign,roofs:readonly RoofDesign[],rays:readonly SunRay[]=winterRays(receiver.layoutOptions.shadowLatitude)):ShadowCaster[]{
+export function neighborShadowCasters(receiver:RoofDesign,roofs:readonly RoofDesign[],rays:ShadowRays=layoutShadowRays(receiver.layoutOptions)):ShadowCaster[]{
  const daylight=rays.filter(ray=>ray.y>1e-6);
  if(!daylight.length)return [];
  const maximumReach=Math.max(...daylight.map(ray=>Math.hypot(ray.x,ray.z)/ray.y));
@@ -66,9 +67,14 @@ export function neighborShadowCasters(receiver:RoofDesign,roofs:readonly RoofDes
  });
 }
 
-export function neighborRoofShadowZones(r:RoofDesign,casters:readonly ShadowCaster[],rays:readonly SunRay[],referenceHeight:number){
+export function neighborRoofShadowZones(r:RoofDesign,casters:readonly ShadowCaster[],rays:ShadowRays,referenceHeight:number){
  if(r.carport||!casters.length)return [];
  const model=createPanelOcclusion(r.roof,[],0,geographicYaw(r),rays,casters);
+ return roofOcclusionZones(r,model,referenceHeight);
+}
+
+export function roofOcclusionZones(r:RoofDesign,model:ReturnType<typeof createPanelOcclusion>,referenceHeight:number){
+ if(r.carport)return [];
  return roofPlanes(r,true).flatMap(face=>{
   const origin=face[0],center=face.reduce((p,v)=>({x:p.x+v.x/face.length,z:p.z+v.z/face.length}),{x:0,z:0});
   const pitch=r.pitch;

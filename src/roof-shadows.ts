@@ -5,13 +5,13 @@ import {corners,detect,DEFAULT_FRONT_HEIGHT,PITCHED_PANEL_OFFSET,type Point} fro
 import {gableParapetPlan} from './gable-parapet';
 import {gableOuterLoop,gableSelfShadowCasters} from './gable-geometry';
 import {insetRoof} from './flat-roof-shell';
-import {layoutShadowSources,neighborRoofShadowZones,neighborShadowCasters} from './neighbor-shadows';
+import {layoutShadowSources,neighborRoofShadowZones,neighborShadowCasters,roofOcclusionZones} from './neighbor-shadows';
 import {cross,insidePolygon} from './polygon';
 import {gableSpans,roofHeight} from './pitched-roof';
 import {pitchedShadowZones} from './pitched-shadow-zones';
 import {geographicYaw,toWorld,type RoofDesign} from './roof-project';
 import {shadowZones,type ShadowZone} from './shadow-zones';
-import type {SunRay} from './solar';
+import type {ShadowRays,SunRay} from './solar';
 import {tx} from './i18n';
 /** Shadow keep-out zones on one roof, in roof coordinates. Carports have none. */
 export function roofShadowZones(r:RoofDesign,rays:readonly SunRay[],referenceHeight=0):ShadowZone[]{
@@ -66,20 +66,19 @@ function coveredInterval(a:Point,b:Point,polygon:Point[],preferOther:boolean){
  return {start,end};
 }
 
-function winterBoundary(roof:RoofDesign,rays:readonly SunRay[],roofs:readonly RoofDesign[]){
+function shadowBoundary(roof:RoofDesign,rays:ShadowRays,roofs:readonly RoofDesign[]){
  const samples=new Map<string,Point[][]>();
  const frontHeight=roof.pitch?PITCHED_PANEL_OFFSET:roof.layoutOptions.frontHeight??DEFAULT_FRONT_HEIGHT;
  const hasGableParapet=roof.pitch?.kind==='gable'&&roof.wallHeight>0;
  const selfCasters=roof.pitch?.kind==='gable'&&roof.pitch.spans&&roof.pitch.spans.length>1?gableSelfShadowCasters(roof.roof,roof.pitch,tx('相邻坡面')):[];
- const neighbors=[...neighborShadowCasters(roof,roofs,rays),...selfCasters];
- for(const ray of rays){
-  for(const zone of [...roofShadowZones(roof,[ray],frontHeight),...neighborRoofShadowZones(roof,neighbors,[ray],frontHeight)]){
+ const neighbors=rays.envelopes?[]:[...neighborShadowCasters(roof,roofs,rays),...selfCasters];
+ const zones=rays.envelopes?roofOcclusionZones(roof,createRoofOcclusion(roof,rays,roofs),frontHeight):rays.flatMap(ray=>[...roofShadowZones(roof,[ray],frontHeight),...neighborRoofShadowZones(roof,neighbors,[ray],frontHeight)]);
+ for(const zone of zones){
    // Treat the four connected sides as one shadow when outlining the envelope.
    const id=hasGableParapet&&/^shadow-wall-[0-3]$/.test(zone.id)?'gable-parapet':zone.id;
    const polygons=samples.get(id)??[];
    polygons.push(zone.points);
    samples.set(id,polygons);
-  }
  }
  const segments:[Point,Point][]=[];
  for(const polygons of samples.values()){
@@ -101,8 +100,8 @@ function winterBoundary(roof:RoofDesign,rays:readonly SunRay[],roofs:readonly Ro
  return segments;
 }
 
-/** Roof-local winter envelope boundaries, clipped to the footprint and draped over the ridge. */
-export function winterCheckLines(roofs:RoofDesign[],rays:readonly SunRay[],includeNeighbors=true){
+/** Roof-local check boundaries, clipped to the footprint and draped over the ridge. */
+export function winterCheckLines(roofs:RoofDesign[],rays:ShadowRays,includeNeighbors=true){
  const positions:number[]=[];
  const sources=layoutShadowSources(roofs,includeNeighbors);
  for(const roof of roofs){
@@ -112,7 +111,7 @@ export function winterCheckLines(roofs:RoofDesign[],rays:readonly SunRay[],inclu
    ?(roof.roof.outline||pitch.spans?insetRoof(gableOuterLoop(roof.roof),.2).inner:gableParapetPlan(roof.roof,pitch,roof.wallHeight).deck)
    :corners({...roof.roof,x:0,z:0,yaw:0});
   const breaks=pitch?.kind==='gable'?gableSpans(roof.roof,pitch).flatMap(s=>[s.start,(s.start+s.end)/2,s.end]):[];
-  for(const [a,b] of winterBoundary(roof,rays,sources)){
+  for(const [a,b] of shadowBoundary(roof,rays,sources)){
    const dx=b.x-a.x,dz=b.z-a.z;
    const cuts=[0,1];
    for(let j=0;j<footprint.length;j++){

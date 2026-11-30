@@ -10,10 +10,12 @@ import {MAX_FLAT_TABLE_ROWS} from './project-limits';
 import {useDialog} from './use-dialog';
 import {Icon} from './workbench-ui';
 import {tx} from './i18n';
+import {validShadowCheckRule,type ShadowCheckRule} from './shadow-check-rule';
+import {validTimeZone} from './project-time';
 import './system-settings.css';
 import './workbench-preferences.css';
 
-export type GlobalSettingsTab='library'|'params'|'project';
+export type GlobalSettingsTab='library'|'params'|'project'|'advanced';
 type Props={
  initialTab:GlobalSettingsTab;moduleItems:ModuleCatalogItem[];usedModuleIds:Set<string>;
  onModuleChange:(items:ModuleCatalogItem[])=>string|null;
@@ -33,6 +35,40 @@ function Coordinates({sunSettings:value,onSunSettings:onChange}:Pick<Props,'sunS
  <label>{tx('纬度 °')}<input data-1p-ignore type="number" min="-90" max="90" step="any" value={lat} onChange={e=>setLat(e.target.value)} onBlur={commit}/></label>
  {!valid&&(lon||lat)&&<small role="status">{tx('请完整填写经纬度；经度须在 ±180°、纬度须在 ±90° 以内。')}</small>}</>;
 }
+const projectTimeZones=['Asia/Shanghai','Asia/Bangkok','UTC',...Intl.supportedValuesOf('timeZone').filter(zone=>zone!=='Asia/Shanghai'&&zone!=='Asia/Bangkok')];
+
+function ShadowCheckSettings({sunSettings:value,onSunSettings:onChange}:Pick<Props,'sunSettings'|'onSunSettings'>){
+ const [custom,setCustom]=useState(!!value.shadowCheck);
+ const [draft,setDraft]=useState<ShadowCheckRule>(value.shadowCheck??{days:'date',date:value.date,start:'08:00',end:'16:00'});
+ const [year,setYear]=useState(draft.date.slice(0,4));
+ const [zone,setZone]=useState(value.timeZone??'');
+ const rule={...draft,date:draft.days==='year'?`${year}-01-01`:draft.date};
+ const zoneValid=!zone||validTimeZone(zone);
+ const valid=!custom||validShadowCheckRule(rule)&&zoneValid;
+ const unchanged=custom===!!value.shadowCheck&&(!custom||(JSON.stringify(rule)===JSON.stringify(value.shadowCheck)&&zone===(value.timeZone??'')));
+ return <section className="preferences-project shadow-check-settings" aria-label={tx('阴影校核')}>
+  <h3>{tx('阴影校核')}</h3>
+  <label>{tx('校核规则')}<select value={custom?'custom':'winter'} onChange={e=>setCustom(e.target.value==='custom')}>
+   <option value="winter">{tx('冬至日（中国标准）')}</option><option value="custom">{tx('自定义')}</option>
+  </select></label>
+  {custom?<>
+   <label>{tx('校核日期')}<select value={draft.days} onChange={e=>setDraft({...draft,days:e.target.value==='year'?'year':'date'})}>
+    <option value="date">{tx('指定日期')}</option><option value="year">{tx('全年每天')}</option>
+   </select></label>
+   {draft.days==='year'?<label>{tx('年份')}<input data-1p-ignore type="number" min="1900" max="2100" value={year} onChange={e=>setYear(e.target.value)}/></label>:
+    <label>{tx('日期')}<input data-1p-ignore type="date" min="1900-01-01" max="2100-12-31" value={draft.date} onChange={e=>setDraft({...draft,date:e.target.value})}/></label>}
+   <label>{tx('开始时间')}<input data-1p-ignore className="shadow-check-time" maxLength={5} placeholder="HH:MM" value={draft.start} onChange={e=>setDraft({...draft,start:e.target.value})}/></label>
+   <label>{tx('结束时间')}<input data-1p-ignore className="shadow-check-time" maxLength={5} placeholder="HH:MM" value={draft.end} onChange={e=>setDraft({...draft,end:e.target.value})}/></label>
+   <label>{tx('项目时区')}<select value={zone} onChange={e=>setZone(e.target.value)}>
+    <option value="">{tx('固定 UTC{0}',`${value.utcOffset>=0?'+':''}${value.utcOffset}`)}</option>
+    {zone&&!projectTimeZones.includes(zone)&&<option value={zone}>{zone}</option>}
+    {projectTimeZones.map(z=><option key={z} value={z}>{z==='Asia/Bangkok'?'Asia/Bangkok · UTC+7':z==='Asia/Shanghai'?'Asia/Shanghai · UTC+8':z}</option>)}
+   </select></label>
+   {!valid&&<small role="status">{tx('请检查日期、时区及起止时间，结束时间须晚于开始时间。')}</small>}
+  </>:<p className="shadow-check-caption">{tx('冬至日 · 09:00–15:00 真太阳时')}</p>}
+  <div className="shadow-check-actions"><button disabled={!valid||unchanged} type="button" onClick={()=>onChange({...value,timeZone:custom?zone||undefined:value.timeZone,shadowCheck:custom?rule:undefined})}>{tx('应用')}</button></div>
+ </section>;
+}
 export function GlobalSettingsDialog(p:Props){
  const [tab,setTab]=useState(p.initialTab);
  useDialog('.workbench-preferences',true,p.onClose);
@@ -46,9 +82,10 @@ export function GlobalSettingsDialog(p:Props){
  ] as const;
  return <div className="project-dialog-backdrop"><section className="workbench-preferences" role="dialog" aria-modal="true" aria-label={tx('全局设置')}>
  <header className="settings-heading"><h2>{tx('设置')}</h2><button aria-label={tx('关闭设置')} title={tx('关闭设置')} onClick={p.onClose}><Icon name="close"/></button></header>
- <nav className="preferences-tabs" role="tablist">{([['library',tx('组件库')],['params',tx('默认布置参数')],['project',tx('项目信息')]] as const).map(([id,label])=><button role="tab" key={id} aria-selected={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
+ <nav className="preferences-tabs" role="tablist">{([['library',tx('组件库')],['params',tx('默认布置参数')],['project',tx('项目信息')],['advanced',tx('高级设置')]] as const).map(([id,label])=><button role="tab" key={id} aria-selected={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
  <div className="settings-body" role="tabpanel">
  {tab==='library'&&<ModuleLibraryPanel items={p.moduleItems} usedIds={p.usedModuleIds} onChange={p.onModuleChange}/>}
+ {tab==='advanced'&&<ShadowCheckSettings sunSettings={p.sunSettings} onSunSettings={p.onSunSettings}/>}
  {tab==='params'&&<div className="preferences-defaults">{fields.map(([key,label,icon,unit,min,max,step])=><NumberProperty key={key} label={label} textLabel={label} icon={icon} unit={tx(unit)} min={min} max={max} step={step}
  value={key==='edge'?p.edge:key==='ridge'?p.ridge:p.defaults[key]} onChange={v=>{if(step===1&&!Number.isInteger(v))return;if(key==='edge')p.onEdge(v);else if(key==='ridge')p.onRidge(v);else p.onDefaults({...p.defaults,[key]:v});}}/>)}</div>}
  {tab==='project'&&<div className="preferences-project">

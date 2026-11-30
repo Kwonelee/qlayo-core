@@ -6,6 +6,7 @@ import { valid, validModule, type ModuleSpec, type PVArray, type Obstacle } from
 import type { LayoutOptions } from './auto-layout';
 import {validBaseImageCrop,type BaseImage} from './base-image';
 import {tx} from './i18n';
+import {validShadowWindow} from './shadow-check';
 export type ProjectFile = {version:1|2;name:string;roof:import("./polygon").Footprint;obstacles:Obstacle[];arrays:PVArray[];module:ModuleSpec;rules:LayoutOptions;wallHeight:number;solarHour:number;backgroundColor:string;groundColor:string;baseImage?:BaseImage};
 export function validateProject(p:ProjectFile,maxTableRows=MAX_FLAT_TABLE_ROWS):ProjectFile {
  const range=(v:number,min:number,max:number)=>Number.isFinite(v)&&v>=min&&v<=max;
@@ -20,6 +21,7 @@ export function validateProject(p:ProjectFile,maxTableRows=MAX_FLAT_TABLE_ROWS):
  if(r.frontHeight!==undefined&&!range(r.frontHeight,.2,10))throw new Error(tx('组件前沿高度应为 0.2–10 m'));
  if(r.alignment!==undefined&&!['edge','center'].includes(r.alignment))throw new Error(tx('布置对齐方式无效'));
  if(r.shadowLatitude!==undefined&&!range(r.shadowLatitude,-90,90))throw new Error(tx('阴影校核纬度无效'));
+ if(r.shadowWindow!==undefined&&!validShadowWindow(r.shadowWindow))throw new Error(tx('阴影校核时段无效'));
  if((r.azimuth!==undefined&&(!range(r.azimuth,0,360)||r.azimuth===360))||(r.azimuthMode!==undefined&&!['auto','manual'].includes(r.azimuthMode)))throw new Error(tx('组件朝向无效'));
  if(r.direction!==undefined&&(!Number.isInteger(r.direction)||!range(r.direction,0,3)))throw new Error(tx('组件朝向无效'));
  if(r.roofEdge!==undefined&&(!Number.isInteger(r.roofEdge)||!range(r.roofEdge,0,(p.roof.outline?.length??4)-1)||r.azimuth!==undefined))throw new Error(tx('组件朝向无效'));

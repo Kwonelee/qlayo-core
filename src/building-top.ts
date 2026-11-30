@@ -21,6 +21,12 @@ export function buildingContext(roof:{width:number;depth:number},pitch:RoofPitch
  const localObjects=objects.filter(o=>o.id!==host.id).map(o=>{const dx=o.x-host.x,dz=o.z-host.z;return {...o,x:dx*c-dz*s,z:dx*s+dz*c,yaw:o.yaw-host.yaw,height:o.kind==='keepout'?0:Math.max(0,buildingTop(roof,pitch,o)-height)};});
  return {height,objects:localObjects};
 }
+export function slopedObstacleHeights(roof:{width:number;depth:number},pitch:RoofPitch,o:Obstacle){
+ const heights=corners(o).map(p=>roofHeight(roof,pitch,p.x,p.z));
+ const baseHeight=Math.min(...heights);
+ const top=o.topLayout?buildingTop(roof,pitch,o):Math.max(...heights)+o.height;
+ return {baseHeight,height:top-baseHeight};
+}
 export function topShadowZones(roof:{width:number;depth:number},pitch:RoofPitch|undefined,objects:Obstacle[],host:Obstacle|undefined,yaw:number,rays?:readonly SunRay[]){
  if(!host)return [];
  const ctx=buildingContext(roof,pitch,objects,host),c=Math.cos(host.yaw),s=Math.sin(host.yaw);

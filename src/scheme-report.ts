@@ -3,7 +3,8 @@ import {layoutAreaIssues} from './layout-area';
 import {geographicYaw,roofRect} from './roof-project';
 import {layoutShadowSources,neighborShadowCasters} from './neighbor-shadows';
 import {createPanelOcclusion} from './panel-occlusion';
-import {winterRays} from './solar';
+import {layoutShadowRays} from './shadow-check';
+import {createRoofOcclusion} from './array-shadows';
 import {carportBoundary} from './carport';
 import {reportStyle} from './theme/report-style';
 import {projectStatistics} from './project-statistics';
@@ -15,9 +16,12 @@ export function reportReadiness(roofs:RoofDesign[],edge:Edges,includeNeighborSha
  return roofs.filter(r=>{
   if(r.shadingOnly)return false;
   if(!r.arrays.length||layoutAreaIssues(r.arrays,r.layoutOptions).length||needsLayoutUpdate(r,edge,sources)||detect(r.arrays,r.obstacles,carportBoundary(r.roof,r.carport,r.layoutOptions.portrait)).length||roofs.some(other=>other.id!==r.id&&overlaps(roofRect(r),roofRect(other))))return true;
-  if(!sources.length||r.layoutOptions.shadowIgnored)return false;
+  if(r.layoutOptions.shadowIgnored)return false;
+  const rays=layoutShadowRays(r.layoutOptions);
+  if(r.layoutOptions.shadowWindow)return !rays.length||r.arrays.some(createRoofOcclusion(r,rays,sources).blocked);
+  if(!sources.length)return false;
   const neighbors=neighborShadowCasters(r,sources);
-  return neighbors.length>0&&r.arrays.some(createPanelOcclusion(r.roof,[],0,geographicYaw(r),winterRays(r.layoutOptions.shadowLatitude),neighbors).blocked);
+  return neighbors.length>0&&r.arrays.some(createPanelOcclusion(r.roof,[],0,geographicYaw(r),rays,neighbors).blocked);
  }).map(r=>r.name);
 }
 export type ReportTable=(heads:string[],rows:unknown[][])=>string;

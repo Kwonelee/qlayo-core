@@ -2,11 +2,12 @@ import {createPanelOcclusion} from './panel-occlusion';
 import {gableSelfShadowCasters} from './gable-geometry';
 import {pitchedParapetCasters} from './pitched-shadow-zones';
 import {geographicYaw,worldObstacle,type RoofDesign} from './roof-project';
-import {winterRays,type SunRay} from './solar';
+import type {ShadowRays} from './solar';
+import {layoutShadowRays} from './shadow-check';
 import {neighborShadowCasters,roofShadowDatum} from './neighbor-shadows';
 import {tx} from './i18n';
 
-export function createRoofOcclusion(r:RoofDesign,rays:readonly SunRay[]=winterRays(r.layoutOptions.shadowLatitude),roofs:readonly RoofDesign[]=[]){
+export function createRoofOcclusion(r:RoofDesign,rays:ShadowRays=layoutShadowRays(r.layoutOptions),roofs:readonly RoofDesign[]=[]){
  const datum=roofShadowDatum(r);
  const objects=r.carport?[]:r.obstacles.map(o=>{const actual=worldObstacle(o,r);return {...o,baseHeight:(actual.baseHeight??0)-datum,height:actual.height};});
  if(r.pitch&&!r.carport)objects.push(...pitchedParapetCasters(r.roof,r.pitch,r.wallHeight));

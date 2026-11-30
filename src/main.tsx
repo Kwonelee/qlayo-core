@@ -79,7 +79,7 @@ import { parseWorkspace, downloadWorkspace, type WorkspaceFile } from './workspa
 import { carportFromPrevious, roofFromPrevious, type RoofDesign, roofRect, toLocal, toWorld, worldArray, worldObstacle, projectBounds, totals } from './roof-project';
 import { loadDrawing } from './drawing-import';
 import { Icon } from "./workbench-ui";
-import { winterRays } from "./solar";
+import {layoutShadowRays,projectShadowWindow} from './shadow-check';
 import { autoLayout, type LayoutOptions } from "./auto-layout";
 import { AutoPanel } from "./auto-panel";
 import type { PerformanceReport } from "./render-options";
@@ -207,9 +207,15 @@ function App() {
   const [showShadows, setShowShadows] = useState(true);
   const [sunPreviewTime,setSunPreviewTime]=useState<string|null>(null);
   const [showWinterCheck,setShowWinterCheck]=useState(false);
-  const designRays=useMemo(()=>ignoresShadows(sunSettings)?[]:winterRays(sunSettings.latitude),[sunSettings.latitude,sunSettings.locationMode]);
+  const {latitude,longitude,utcOffset,timeZone,shadowCheck}=sunSettings;
+  const shadowWindow=useMemo(()=>projectShadowWindow(sunSettings),[latitude,longitude,utcOffset,timeZone,shadowCheck]);
+  const shadowsIgnored=ignoresShadows(sunSettings),shadowWindowKey=JSON.stringify(shadowWindow);
+  const designRays=useMemo(()=>shadowsIgnored?[]:layoutShadowRays({shadowLatitude:latitude,shadowWindow}),[latitude,shadowWindow,shadowsIgnored]);
   const viewRays=useMemo(()=>ignoresShadows(sunSettings)?[]:[sunPosition(sunSettings)],[sunSettings]);
-  useEffect(()=>{setRoofs(rs=>rs.some(r=>r.layoutOptions.shadowLatitude!==sunSettings.latitude||!!r.layoutOptions.shadowIgnored!==ignoresShadows(sunSettings))?rs.map(r=>({...r,layoutOptions:{...r.layoutOptions,shadowLatitude:sunSettings.latitude,shadowIgnored:ignoresShadows(sunSettings)}})):rs);},[sunSettings.latitude,sunSettings.locationMode,roofs]);
+  useEffect(()=>{
+   const needsSync=(r:RoofDesign)=>r.layoutOptions.shadowLatitude!==latitude||!!r.layoutOptions.shadowIgnored!==shadowsIgnored||JSON.stringify(r.layoutOptions.shadowWindow)!==shadowWindowKey;
+   if(roofs.some(needsSync))setRoofs(rs=>rs.map(r=>needsSync(r)?{...r,layoutOptions:{...r.layoutOptions,shadowLatitude:latitude,shadowIgnored:shadowsIgnored,shadowWindow}}:r));
+  },[latitude,shadowsIgnored,shadowWindow,shadowWindowKey,roofs]);
 
   const [arrayDimensions,setArrayDimensions]=useState(false);
   const [selectedId, setSelected] = useState<string | null>(null),
@@ -254,7 +260,7 @@ function App() {
   const overlappingRoofs=useMemo(()=>roofs.filter(r=>r.id!==active.id&&overlaps(roofRect(active),roofRect(r))),[roofs,active]);
   const changeAddress=(address:string)=>{setProjectAddress(address);setSunSettings(s=>locationFromAddress(s,address));};
   // The next step lives on the Layout tab: open it and put focus on its main button.
-  const checkLocation=()=>{if(!locationResolved(sunSettings)){setSettingsTab('project');setFileMessage(tx('必须填写可识别地点或完整经纬度，才能进行阴影校核和布置。'));return false;}return true;};
+  const checkLocation=()=>{if(!locationResolved(sunSettings)){setSettingsTab('project');setFileMessage(tx('必须填写可识别地点或完整经纬度，才能进行阴影校核和布置。'));return false;}if(!designRays.length){setSettingsTab('advanced');setFileMessage(tx('选定校核时段没有有效日照，请调整阴影校核设置'));return false;}return true;};
   const runLayout = (options: LayoutOptions) => {
     if(!checkLocation())return;
     try {

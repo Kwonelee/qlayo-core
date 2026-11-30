@@ -53,3 +53,11 @@
 .workbench-preferences .preferences-calibrate button{background:var(--pv-surface-slot);border:1px solid var(--pv-border)}
 .workbench-preferences .preferences-calibrate button:hover:not(:disabled){background:var(--pv-surface-hover);border-color:var(--pv-border-strong)}
 .workbench-preferences .preferences-project label{padding:0;margin:0}
+.shadow-check-settings{--row-height:29px}
+.shadow-check-settings h3{margin-bottom:6px}
+.workbench-preferences .shadow-check-settings :is(label>select,label>input){width:min(60%,200px);flex:0 1 auto;text-align:right}
+.shadow-check-caption{margin:4px 0 0;font-size:12px;color:var(--pv-text-secondary)}
+.shadow-check-actions{display:flex;justify-content:flex-end;margin-top:8px}
+.workbench-preferences .shadow-check-actions button{background:var(--pv-accent);color:var(--pv-text-inverse);min-width:60px}
+.workbench-preferences .shadow-check-actions button:hover:not(:disabled){background:var(--pv-accent);opacity:.85}
+@media(max-width:380px){.workbench-preferences .preferences-tabs{gap:8px}}

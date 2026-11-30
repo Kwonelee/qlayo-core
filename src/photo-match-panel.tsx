@@ -289,8 +289,8 @@ export function PhotoMatchPanel({roofs,site,initialId,base,overlays,items,sitePo
  const ready=!!view&&!marking&&!!solve?.camera&&(confirmed===pointKey||savedReady);
  const changeOptions=(patch:Partial<PhotoRenderOptions>)=>updateView({renderOptions:{...options,...patch}});
  const sun=options.sun;
- const {date,latitude,longitude,utcOffset}=sun;
- const daylight=useMemo(()=>daylightMinutes({date,latitude,longitude,utcOffset}),[date,latitude,longitude,utcOffset]);
+ const {date,latitude,longitude,utcOffset,timeZone}=sun;
+ const daylight=useMemo(()=>daylightMinutes({date,latitude,longitude,utcOffset,timeZone}),[date,latitude,longitude,utcOffset,timeZone]);
  const daylightIndex=nearestDaylight(daylight,sun.time),lastDaylight=daylight.length-1;
  const validSun=validSunSettings(sun),solar=validSun?sunPosition(sun):null,dirty=preview?.settingsKey!==settingsKey;
  const shadowAvailable=options.quality!=='simple'&&options.weather==='sunny'&&!!solar?.daylight;

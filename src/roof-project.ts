@@ -1,7 +1,7 @@
 import {newId} from './ids';
-import {buildingTop} from './building-top';
+import {slopedObstacleHeights} from './building-top';
 import { defaultCarport, type CarportOptions } from './carport';
-import { roofHeight, type RoofPitch } from './pitched-roof';
+import type {RoofPitch} from './pitched-roof';
 import { useState, type SetStateAction } from 'react';
 import { defaultModule, roof as defaultRoof, type ModuleSpec, type PVArray, type Obstacle, type Point, type Rect, corners } from './domain';
 import type { LayoutOptions } from './auto-layout';
@@ -31,9 +31,8 @@ export function toWorld(p:Point,r:Pick<RoofDesign,'x'|'z'|'yaw'>):Point {const c
 export function toLocal(p:Point,r:Pick<RoofDesign,'x'|'z'|'yaw'>):Point {const c=Math.cos(r.yaw),s=Math.sin(r.yaw),x=p.x-r.x,z=p.z-r.z;return {x:x*c-z*s,z:x*s+z*c};}
 export const worldArray = (a:PVArray,r:RoofDesign):PVArray => ({...a,...toWorld(a,r),id:`${r.id}/${a.id}`,hostObstacleId:a.hostObstacleId?`${r.id}/${a.hostObstacleId}`:undefined,azimuth:a.azimuth-r.yaw*180/Math.PI,...(!r.pitch&&!r.carport?{elevation:(a.elevation??0)+(r.flatHeight??3.5)-3.5}:{})});
 export function worldObstacle(o:Obstacle,r:RoofDesign):Obstacle {
- const heights=r.carport?[-3.5]:r.pitch?corners(o).map(p=>roofHeight(r.roof,r.pitch!,p.x,p.z)):[(r.flatHeight??3.5)-3.5];
- const bottom=Math.min(...heights),top=o.topLayout&&r.pitch?buildingTop(r.roof,r.pitch,o)-o.height:Math.max(...heights);
- return {...o,baseHeight:bottom,height:o.height+top-bottom,...toWorld(o,r),id:`${r.id}/${o.id}`,yaw:o.yaw+r.yaw};
+ const vertical=r.pitch&&!r.carport?slopedObstacleHeights(r.roof,r.pitch,o):{baseHeight:r.carport?-3.5:(r.flatHeight??3.5)-3.5,height:o.height};
+ return {...o,...vertical,...toWorld(o,r),id:`${r.id}/${o.id}`,yaw:o.yaw+r.yaw};
 }
 /** Panels, obstacles and roofs in world space for the render window's 3D scenes. Carports keep `carport`, so they are drawn as carports, not as buildings. */
 export const sceneData=(roofs:RoofDesign[])=>({arrays:roofs.flatMap(r=>r.arrays.map(a=>worldArray(a,r))),obstacles:roofs.flatMap(r=>r.obstacles.map(o=>worldObstacle(o,r))),sites:roofs.map(r=>({...roofRect(r),id:r.id,name:r.name,wallHeight:r.wallHeight,pitch:r.pitch,carport:r.carport,flatHeight:r.flatHeight,shadingOnly:r.shadingOnly}))});

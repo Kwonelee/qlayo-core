@@ -11,13 +11,17 @@ import { carportLayout, type CarportOptions } from './carport';
 import { standardPitchedLayout } from './standard-pitched-layout';
 import { pitchedLayout, type RoofPitch } from './pitched-roof';
 import { gableSelfShadowCasters } from './gable-geometry';
-import { recommendedGap,winterRays } from './solar';
+import {recommendedGap} from './solar';
+import {layoutShadowRays,type ShadowWindow} from './shadow-check';
+import {slopedObstacleHeights} from './building-top';
+import {pitchedParapetCasters} from './pitched-shadow-zones';
 import { shadowZones, parapets } from './shadow-zones';
 import { corners, geometry, initial, overlaps, defaultModule, DEFAULT_FRONT_HEIGHT, validModule, type ModuleSpec, type Obstacle, type PVArray } from './domain';
 
 export type LayoutOptions = {
   removeIsolated?:boolean;
   shadowLatitude?:number;
+  shadowWindow?:ShadowWindow;
   shadowIgnored?:boolean;
   carport?:CarportOptions;
   pitch?: RoofPitch;
@@ -64,7 +68,7 @@ export function tableSpacing(options: LayoutOptions,roof?:Footprint) {
   const module = options.module ?? defaultModule;
   const rows = options.tableRows ?? 1;
   const slopeLength = rows * module.length + (rows - 1) * module.gap;
-  const recommended = recommendedGap(slopeLength, options.tilt, layoutAzimuth(options,roof),options.shadowLatitude);
+  const recommended = recommendedGap(slopeLength, options.tilt, layoutAzimuth(options,roof),options.shadowLatitude,options.shadowWindow?layoutShadowRays(options):undefined);
   const requested = options.rowGap ?? 0;
   const actual = options.spacingMode === 'manual' ? requested : Math.max(requested, recommended);
   return { recommended, actual, shortened: actual < recommended };
@@ -72,13 +76,17 @@ export function tableSpacing(options: LayoutOptions,roof?:Footprint) {
 
 // Scan whole connected table strips; an obstacle excludes all rows in that strip.
 function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutOptions,neighbors:readonly ShadowCaster[]=[]) {
-  const winter=winterRays(options.shadowLatitude),yaw=options.roofYaw??0;
+  const rays=layoutShadowRays(options),yaw=options.roofYaw??0;
   const selfCasters=options.pitch?.kind==='gable'&&options.pitch.spans&&options.pitch.spans.length>1?gableSelfShadowCasters(roof,options.pitch,tx('相邻坡面')):[];
   const allNeighbors=selfCasters.length?[...neighbors,...selfCasters]:neighbors;
-  const neighborBlocked=allNeighbors.length?createPanelOcclusion(roof,[],0,yaw,winter,allNeighbors).blocked:undefined;
+  const pitchedObjects=options.shadowWindow&&options.pitch?[...obstacles.map(o=>({...o,...slopedObstacleHeights(roof,options.pitch!,o)})),...pitchedParapetCasters(roof,options.pitch,options.wallHeight??0)]:[];
+  const neighborBlocked=allNeighbors.length||pitchedObjects.length?createPanelOcclusion(roof,pitchedObjects,0,yaw,rays,allNeighbors).blocked:undefined;
   if(options.carport)return carportLayout(roof,obstacles,{...options,carport:options.carport,neighborBlocked});
   const lightweight=options.module?.kind==='lightweight'||(options.module?.kind===undefined&&!!options.pitch);
-  if(lightweight)return pitchedLayout(roof,obstacles,{...options,neighborBlocked,forbidden:options.pitch?pitchedShadowZones(roof,obstacles,options.pitch,yaw,winter,0,options.wallHeight):shadowZones(roof,obstacles,options.wallHeight??.32,yaw,winter),pitch:options.pitch??{kind:'single',axis:'z',high:-1,percent:0,eave:3.5}});
+  if(lightweight)return pitchedLayout(roof,obstacles,{...options,
+   neighborBlocked:options.shadowWindow&&!options.pitch?createPanelOcclusion(roof,obstacles,options.wallHeight??.32,yaw,rays,allNeighbors).blocked:neighborBlocked,
+   forbidden:options.shadowWindow?[]:options.pitch?pitchedShadowZones(roof,obstacles,options.pitch,yaw,rays,0,options.wallHeight):shadowZones(roof,obstacles,options.wallHeight??.32,yaw,rays),
+   pitch:options.pitch??{kind:'single',axis:'z',high:-1,percent:0,eave:3.5}});
   if(options.pitch)return standardPitchedLayout(roof,obstacles,options,neighborBlocked);
   if (![roof.width, roof.depth, options.tilt, options.edge, options.gap, options.maxColumns].every(Number.isFinite) || roof.width <= 0 || roof.depth <= 0 || options.edge < 0 || options.gap < 0 || options.tilt < 0 || options.tilt > 60 || !Number.isInteger(options.maxColumns) || options.maxColumns < 1 || options.maxColumns > 100) throw new Error(tx('排布参数无效'));
   if(!Number.isFinite(options.roofYaw??0)||!Number.isInteger(options.limit??MAX_PROJECT_PANELS)||(options.limit??MAX_PROJECT_PANELS)<0||(options.limit??MAX_PROJECT_PANELS)>MAX_PROJECT_PANELS)throw new Error(tx('屋面角度或项目数量上限无效'));
@@ -94,7 +102,7 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
   const rotated=Math.abs(Math.sin(2*angle))>1e-7;
   const turned=Math.abs(Math.cos(angle))<1e-7;
   const spacing = tableSpacing(options,roof), rowGap = spacing.actual;
-  const occlusion=createPanelOcclusion(roof,obstacles,options.wallHeight??.32,yaw,winter,neighbors);
+  const occlusion=createPanelOcclusion(roof,obstacles,options.wallHeight??.32,yaw,rays,neighbors);
   const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
   const localRoof=rotated?{width:roof.width*c+roof.depth*s,depth:roof.width*s+roof.depth*c}:turned?{width:roof.depth,depth:roof.width}:roof;
   const boundary=roof.outline??(rotated?corners({x:0,z:0,yaw:0,...roof}):undefined);
@@ -178,7 +186,8 @@ export function autoLayout(roof:Footprint,obstacles:Obstacle[],options:LayoutOpt
  if(options.shadowIgnored)throw new Error(tx('必须填写项目地点或经纬度，阴影校核不能跳过'));
  for(const o of obstacles)if(o.topLayout&&(!Number.isFinite(o.topLayout.tilt)||o.topLayout.tilt<0||o.topLayout.tilt>60||!Number.isFinite(o.topLayout.edge)||o.topLayout.edge<0||o.topLayout.edge>20))throw new Error(tx("附属建筑顶部参数无效"));
  if(roof.outline&&(options.carport||(options.pitch&&options.pitch.kind!=='gable')))throw new Error(tx("多段线轮廓仅支持平屋面、双坡屋面、连坡屋面和障碍建筑"));
- if(options.shadowLatitude!==undefined&&(!Number.isFinite(options.shadowLatitude)||Math.abs(options.shadowLatitude)>90||!winterRays(options.shadowLatitude).length))throw new Error(tx('所在地冬至没有有效日照，需另定校核时段；当前自动校核不适用'));
+ if(options.shadowLatitude!==undefined&&(!Number.isFinite(options.shadowLatitude)||Math.abs(options.shadowLatitude)>90))throw new Error(tx('阴影校核纬度无效'));
+ if(!layoutShadowRays(options).length)throw new Error(tx('选定校核时段没有有效日照，请调整阴影校核设置'));
  const result=baseAutoLayout(roof,obstacles,options,neighbors);if(options.carport)return result;
  const arrays=[...result.arrays];let count=result.count,capped=!!result.capped;const limit=options.limit??MAX_PROJECT_PANELS;
  for(const host of obstacles.filter(o=>o.kind!=='keepout'&&o.topLayout?.enabled)){

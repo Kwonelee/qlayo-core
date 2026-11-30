@@ -14,10 +14,11 @@ const endpoint = winterSun(9);
 // bounded by their endpoint values. The rectangular bound also covers noon.
 export const shadowRatios = { east: Math.abs(endpoint.x / endpoint.y), north: endpoint.z / endpoint.y };
 export type SunRay={x:number;y:number;z:number};
+export type ShadowRays=readonly SunRay[]&{readonly envelopes?:readonly (readonly SunRay[])[]};
 export function winterRays(latitude=39.9):SunRay[]{return Array.from({length:25},(_,i)=>winterSun(9+i/4,latitude)).filter(s=>s.y>1e-6);}
-export function recommendedGap(length: number, tilt: number, azimuth: number, latitude?:number) {
+export function recommendedGap(length: number, tilt: number, azimuth: number, latitude?:number,customRays?:ShadowRays) {
   const yaw = radians(180 - azimuth);
-  const rays=latitude===undefined?undefined:winterRays(latitude);
+  const rays=customRays??(latitude===undefined?undefined:winterRays(latitude));
   const ratio = rays?Math.max(0,...rays.map(s=>Math.abs((Math.sin(yaw)*s.x+Math.cos(yaw)*s.z)/s.y))):Math.abs(Math.sin(yaw))*shadowRatios.east+Math.abs(Math.cos(yaw))*shadowRatios.north;
   // Conservative for any azimuth; round upwards to centimetres.
   return Math.ceil(length * Math.sin(radians(tilt)) * ratio * 100) / 100;

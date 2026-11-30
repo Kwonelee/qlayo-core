@@ -2,6 +2,7 @@ import {defaultModule,type Params} from './domain';
 import {ignoresShadows,locationNote} from './location-presets';
 import {geographicYaw,type RoofDesign} from './roof-project';
 import {recommendedGap} from './solar';
+import {layoutShadowRays,shadowCheckLabel} from './shadow-check';
 import type {SunSettings} from './sun-position';
 import {tx} from './i18n';
 type Props={
@@ -10,10 +11,11 @@ type Props={
  /** Unfinished shadow check: shown in this line instead of a banner at the top. */
  shadow?:{title:string;text:string};
 };
-/** Connected rows packed closer than the winter-solstice spacing. */
+/** Connected rows packed closer than the configured check spacing. */
 const shortSpacing=(a:Params,active:RoofDesign,latitude:number)=>{
  const module=a.module??defaultModule;
- return a.connectedRows&&(a.rowGap??0)<recommendedGap(a.rows*(a.portrait?module.length:module.width)+(a.rows-1)*module.gap,a.tilt,a.azimuth-geographicYaw(active)*180/Math.PI,latitude);
+ const custom=active.layoutOptions.shadowWindow?layoutShadowRays(active.layoutOptions):undefined;
+ return a.connectedRows&&(a.rowGap??0)<recommendedGap(a.rows*(a.portrait?module.length:module.width)+(a.rows-1)*module.gap,a.tilt,a.azimuth-geographicYaw(active)*180/Math.PI,latitude,custom);
 };
 /** One-line layout status at the bottom of the operation panel; the checks open on click. */
 export function LayoutStatus({active,arrays,sunSettings,issues,needsOutline,layoutStale,count,capacity,shadow}:Props){
@@ -27,7 +29,7 @@ export function LayoutStatus({active,arrays,sunSettings,issues,needsOutline,layo
    {shadow&&<p className="spacing-warning">{shadow.title}：{shadow.text}</p>}
    {issues.map((i,index) => <p key={index}>{i.text}</p>)}
    <p>{locationNote(sunSettings)}</p>
-   {!noShadows&&<p>{tx('项目所在地冬至 · 真太阳时 09:00–15:00')}</p>}
+   {!noShadows&&<p>{shadowCheckLabel(sunSettings)}</p>}
    <p>{noShadows?tx('屋面边界、阵列、障碍物实体及禁布区校核；未校核阴影'):tx('屋面边界、阵列、障碍物及阴影禁布区校核')}</p>
    {!noShadows&&arrays.some(a=>shortSpacing(a,active,sunSettings.latitude)) && <p className="spacing-warning">{tx('部分阵列采用缩短间距，请在三维查看遮挡。')}</p>}
   </div>

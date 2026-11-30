@@ -1,7 +1,7 @@
 import type {RoofDesign} from './roof-project';
 import {carportSpan} from './carport';
 import {maxRoofHeight} from './pitched-roof';
-import {winterRays} from './solar';
+import {layoutShadowRays} from './shadow-check';
 /** Project setbacks: the roof edge, and the ridge (or high side) of pitched roofs. A plain number means both. */
 export type Edges=number|{edge:number;ridge:number};
 export const edgeOf=(e:Edges)=>typeof e==='number'?e:e.edge;
@@ -15,7 +15,7 @@ export function roofLayoutEdges(r:RoofDesign,defaults:Edges){
 const round4=(v:number)=>Math.round(v*1e4)/1e4;
 function neighborSignature(r:RoofDesign,roofs?:readonly RoofDesign[]){
  if(!roofs?.length||r.shadingOnly||r.layoutOptions.shadowIgnored)return;
- const rays=winterRays(r.layoutOptions.shadowLatitude).filter(ray=>ray.y>1e-6);
+ const rays=layoutShadowRays(r.layoutOptions);
  if(!rays.length)return;
  const maximumReach=Math.max(...rays.map(ray=>Math.hypot(ray.x,ray.z)/ray.y));
  const ground=-3.5;
