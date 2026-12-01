@@ -22,7 +22,7 @@ const roofPaths:Record<string,string>={
  'multi-gable-roof':'M2 12l5 -5l5 5l5 -5l5 5 M4 11v9h16v-9',
  'obstacle-building':'M4 20h16 M6 20V5h12v15 M6 10l5 -5 M6 16l11 -11 M10 20l8 -8',
  'level-view':'M4.5 9.5a1.5 1.5 0 0 1 1.5 -1.5h8a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1 -1.5 1.5h-8a1.5 1.5 0 0 1 -1.5 -1.5z M10 4a8 8 0 0 1 9.5 7.8 M17.2 9.5l2.3 2.5l2.2 -2.6',
- 'horizon-pick':'M3 18h18 M6 13l12 -7 M6 13a1.2 1.2 0 1 0 0 .01 M18 6a1.2 1.2 0 1 0 0 .01',
+ 'horizon-pick':'M3.5 7.5h17a1 1 0 0 1 1 1v7a1 1 0 0 1 -1 1h-17a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1z M7.5 7.5v2.8a2.7 2.7 0 0 0 2.7 2.7h3.6a2.7 2.7 0 0 0 2.7 -2.7V7.5 M12 10.1v.4',
  'cut-roof':'M4 5h16v14H4z M12 3v18 M8.5 9.5l-2 2.5l2 2.5 M15.5 9.5l2 2.5l-2 2.5',
  // Top views of the roof; arrows point down the slope.
  'ridge-direction':'M4 5.5a1.5 1.5 0 0 1 1.5 -1.5h13a1.5 1.5 0 0 1 1.5 1.5v13a1.5 1.5 0 0 1 -1.5 1.5h-13a1.5 1.5 0 0 1 -1.5 -1.5z M4 12h16 M10 9l2 -2l2 2 M10 15l2 2l2 -2',
@@ -49,7 +49,7 @@ const roofPaths:Record<string,string>={
  'slope':'M4 18h16 M4 18l14 -12 M10 18a6 6 0 0 0 -1.4 -3.8',
  'printer':'M6 8V3h12v5 M6 17H3V8h18v9h-3 M6 14h12v7H6z M17 11h1',
  'layout-alignment':'M3 5h18v14H3z M8 9h8v6H8z M12 3v3 M12 18v3',
- 'layout-connected-rows':'M4 4h16v5H4z M4 15h16v5H4z M7 9v6 M17 9v6',
+ 'layout-connected-rows':'M4 4.5h16v15H4z M4 9.5h16 M4 14.5h16 M12 4.5v15',
  'layout-row-cap':'M3.5 7.5h5v9h-5z M11 7.5h5v9h-5z M20 5v14',
  'layout-perimeter':'M3 3h18v18H3z M8 8h8v8H8z',
  'layout-ridge':'M3 5h18v14H3z M3 12h18 M12 8v2 M12 14v2',

@@ -589,6 +589,9 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--pv-a
 .sidebar-drawer[data-page="roof"] :is(.model-geometry,.drawing-properties,.element-object-draft) .property-row>.ui-icon[data-icon]{width:16px!important;height:16px!important}
 .sidebar-drawer[data-page="roof"] :is(.model-geometry,.drawing-properties,.element-object-draft) .property-spacer{font:400 13px/18px var(--pv-font-sans);color:var(--pv-text-secondary)}
 .sidebar-drawer[data-page="roof"] :is(.model-geometry,.drawing-properties,.element-object-draft) .property-row input{box-sizing:border-box;height:24px!important;min-height:24px!important;padding:0 6px!important;border:1px solid var(--pv-border)!important;border-radius:4px!important;background:var(--pv-surface)!important;font-family:var(--pv-font-sans);font-variant-numeric:tabular-nums;font-size:13px!important;font-weight:400!important;line-height:18px!important;text-align:right}
+.sidebar-drawer[data-page="roof"] :is(.model-geometry,.drawing-properties,.element-object-draft) .property-row:has(>input + small){position:relative;margin:0 4px!important;grid-template-columns:16px minmax(0,1fr) var(--layout-value-width)}
+.sidebar-drawer[data-page="roof"] :is(.model-geometry,.drawing-properties,.element-object-draft) .property-row:has(>input + small)>input{width:100%;padding:0 25px 0 5px!important}
+.sidebar-drawer[data-page="roof"] :is(.model-geometry,.drawing-properties,.element-object-draft) .property-row:has(>input + small)>small{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:14px;margin:0;text-align:center;pointer-events:none}
 .sidebar-drawer[data-page="roof"] :is(.model-geometry,.drawing-properties,.element-object-draft) .property-row input:focus{border-color:var(--pv-border-strong)!important}
 .sidebar-drawer[data-page="roof"] :is(.drawing-properties,.element-object-draft) .property-row.property-row-text{grid-template-columns:28px max-content minmax(0,1fr)}
 .sidebar-drawer[data-page="roof"] :is(.drawing-properties,.element-object-draft) .property-row input:not([type="number"]){font-family:var(--pv-font-sans);text-align:left!important}
@@ -770,7 +773,8 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--pv-a
 }
 
 /* Layout inspector shares the region inspector's typography and row rhythm. */
-.layout-inspector{--layout-value-width:88px;font-family:var(--pv-font-sans)}
+.sidebar-drawer{--layout-value-width:88px}
+.layout-inspector{font-family:var(--pv-font-sans)}
 .layout-inspector .layout-field,.layout-inspector .property-row{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) var(--layout-value-width);gap:0 8px;min-height:32px;margin:0;font-size:13px}
 .layout-inspector .layout-field.has-mode{grid-template-columns:minmax(0,1fr) 52px var(--layout-value-width);column-gap:5px}
 .layout-field-label{display:flex;align-items:center;min-width:0;gap:8px}
@@ -783,6 +787,7 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--pv-a
 .layout-inspector .property-row .property-spacer{font:400 13px/18px var(--pv-font-sans);color:var(--pv-text-secondary)}
 .workspace-forma .sidebar-drawer .layout-inspector :is(.property-row input,.layout-field select,.layout-inline-action,.layout-unit-field){box-sizing:border-box;width:100%;min-width:0;height:24px!important;min-height:24px!important;margin:0;border:1px solid var(--pv-border)!important;border-radius:4px;background-color:var(--pv-surface)!important;color:var(--pv-text);font:400 13px/18px var(--pv-font-sans)!important;font-variant-numeric:tabular-nums;text-align:right}
 .layout-inspector .property-row input{padding:0 25px 0 5px!important}
+.layout-inspector .property-row>small,.layout-mode-value .layout-unit-field>small{width:14px;text-align:center}
 .layout-inspector .property-row>small{position:absolute;right:7px;top:50%;transform:translateY(-50%);margin:0;padding:0;font:400 12px/18px var(--pv-font-sans);color:var(--pv-text-tertiary);pointer-events:none}
 .sidebar-drawer .layout-inspector .layout-field select{line-height:20px!important;padding:0 27px 0 7px!important;text-align:left;text-align-last:left;background-position:right 8px center!important;text-overflow:ellipsis}
 .sidebar-drawer .layout-inspector .layout-field select.layout-direction-select{text-align:right;text-align-last:right}

@@ -59,6 +59,17 @@ export function PhotoMatchPanel({roofs,site,initialId,base,overlays,items,sitePo
  const [customDraft,setCustomDraft]=useState<SitePoint[]|null>(null);
  const [draftUndo,setDraftUndo]=useState<SitePoint[][]>([]);
  const [views,setViews]=useState({plan:{zoom:1,x:0,y:0},photo:{zoom:1,x:0,y:0}});
+ const [photoCanvas,setPhotoCanvas]=useState<SVGSVGElement|null>(null);
+ const [photoSize,setPhotoSize]=useState({width:900,height:650});
+ useEffect(()=>{
+  if(!photoCanvas)return;
+  const observer=new ResizeObserver(([entry])=>{
+   const {width,height}=entry.contentRect;
+   if(width>0&&height>0)setPhotoSize({width,height});
+  });
+  observer.observe(photoCanvas);
+  return ()=>observer.disconnect();
+ },[photoCanvas]);
  const [previewZoom,setPreviewZoom]=useState(1);
  const [previewOffset,setPreviewOffset]=useState({x:0,y:0});
  const [previewPan,setPreviewPan]=useState(false);
@@ -349,10 +360,12 @@ export function PhotoMatchPanel({roofs,site,initialId,base,overlays,items,sitePo
   const bounds=isPlan?planBounds:photoBounds;
   const frame=views[pane];
   const canvasBox=coreEdition?{x:bounds.x+(bounds.w-bounds.w/frame.zoom)/2+frame.x,y:bounds.y+(bounds.h-bounds.h/frame.zoom)/2+frame.y,w:bounds.w/frame.zoom,h:bounds.h/frame.zoom}:isPlan===planMode?vb:bounds;
-  const unit=Math.max(canvasBox.w/900,canvasBox.h/650);
-  return <svg className="photo-canvas" aria-label={isPlan?tx('平面图中的点位'):tx('实景照片标注画布')} viewBox={`${canvasBox.x} ${canvasBox.y} ${canvasBox.w} ${canvasBox.h}`} onAuxClick={e=>e.preventDefault()} onPointerDown={e=>down(e,isPlan,unit)} onPointerMove={e=>move(e,isPlan,unit)} onPointerUp={()=>{drag.current=null;setDragging(false);}} onPointerCancel={()=>{drag.current=null;setDragging(false);}} onPointerLeave={()=>setPlanHover(undefined)} onWheel={e=>{if(coreEdition||isPlan===planMode)changeZoom(e.deltaY<0?1.15:1/1.15,pane);}}>
+  const unit=Math.max(canvasBox.w/(isPlan?900:photoSize.width),canvasBox.h/(isPlan?650:photoSize.height));
+  const labelLeft=Math.max(0,canvasBox.x),labelTop=Math.max(0,canvasBox.y);
+  const labelBounds={x:labelLeft,y:labelTop,w:Math.min(m.width,canvasBox.x+canvasBox.w)-labelLeft,h:Math.min(m.height,canvasBox.y+canvasBox.h)-labelTop};
+  return <svg ref={isPlan?undefined:setPhotoCanvas} className="photo-canvas" aria-label={isPlan?tx('平面图中的点位'):tx('实景照片标注画布')} viewBox={`${canvasBox.x} ${canvasBox.y} ${canvasBox.w} ${canvasBox.h}`} onAuxClick={e=>e.preventDefault()} onPointerDown={e=>down(e,isPlan,unit)} onPointerMove={e=>move(e,isPlan,unit)} onPointerUp={()=>{drag.current=null;setDragging(false);}} onPointerCancel={()=>{drag.current=null;setDragging(false);}} onPointerLeave={()=>setPlanHover(undefined)} onWheel={e=>{if(coreEdition||isPlan===planMode)changeZoom(e.deltaY<0?1.15:1/1.15,pane);}}>
  {isPlan?<><PlanOverlay transparent={coreEdition} roofs={renderRoofs} base={base} overlays={overlays} view={lines?view:undefined} solve={lines?solve:undefined} unit={unit} hover={points?undefined:planHover}/>{points&&<PointPlanOverlay sites={customDraft??visibleSites} numbered={!selectingCustom} targets={targets} unit={unit} active={active} hover={planHover}/>}</>:<>
- <image href={photoSource} width={m.width} height={m.height}/>{lines&&<PhotoLineOverlay view={view!} tool={tool} unit={unit} solve={solve} roofs={renderRoofs} pending={pending}/>}{points&&<PointPhotoOverlay compact={coreEdition} roofCorners={fourRoofCorners} view={view!} sites={visibleSites} solve={pointSolve} roofs={renderRoofs} unit={unit} active={active} tool={tool}/>}{!points&&!lines&&!legacyPolygon&&<polygon points={m.corners.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke="#43bdff" strokeWidth={unit*2}/>}
+ <image href={photoSource} width={m.width} height={m.height}/>{lines&&<PhotoLineOverlay view={view!} tool={tool} unit={unit} solve={solve} roofs={renderRoofs} pending={pending}/>}{points&&<PointPhotoOverlay bounds={labelBounds} compact={coreEdition} roofCorners={fourRoofCorners} view={view!} sites={visibleSites} solve={pointSolve} roofs={renderRoofs} unit={unit} active={active} tool={tool}/>}{!points&&!lines&&!legacyPolygon&&<polygon points={m.corners.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke="#43bdff" strokeWidth={unit*2}/>}
  {(m.occlusions??[]).map((polygon,i)=><g key={`mask-${i}`}><polygon points={polygon.map(p=>`${p.x},${p.y}`).join(' ')} fill="#efaa4422" stroke="#efaa44" strokeWidth={unit*2} pointerEvents={tool==='mask'&&!drawingMask?'auto':'none'} onPointerDown={e=>{if(e.button!==0||drawingMask||tool!=='mask')return;e.stopPropagation();setSelectedMask(i);}}/>{selectedMask===i&&tool==='mask'&&!drawingMask&&polygon.map((p,j)=><circle key={j} data-kind="mask" data-mask={i} data-index={j} cx={p.x} cy={p.y} r={unit*7} fill="#9e610d" stroke="white" strokeWidth={unit*2}/>)}</g>)}
  {drawingMask&&<g pointerEvents="none"><polyline points={maskDraft.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke="#efaa44" strokeWidth={unit*2}/>{maskDraft.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={unit*5} fill="#efaa44"/>)}</g>}
  {heightEnabled&&<polyline points={m.heightPoints.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke="#ffc35a" strokeWidth={unit*2}/> }
@@ -422,7 +435,7 @@ export function PhotoMatchPanel({roofs,site,initialId,base,overlays,items,sitePo
  {legacyPolygon&&<small role="status">{tx('多段线屋面请使用点位对应。')}</small>}
  {coreEdition&&!selectingCustom&&<svg className="photo-plan-thumbnail" viewBox={`${left} ${top} ${thumbWidth} ${thumbHeight}`} aria-label={tx('平面图中的点位')}>
   <PlanOverlay roofs={renderRoofs} base={base} overlays={overlays} unit={planBounds.w/180}/>
-  <PointPlanOverlay sites={visibleSites} roofCorners={fourRoofCorners} targets={[]} unit={Math.max(thumbWidth/210,thumbHeight/136)} active={marking?next?.id:undefined}/>
+  <PointPlanOverlay labelScale={.75} sites={visibleSites} roofCorners={fourRoofCorners} targets={[]} unit={Math.max(thumbWidth/210,thumbHeight/136)} active={marking?next?.id:undefined}/>
  </svg>}
  {points&&<><div className="photo-pair-actions seg-track" role="group" aria-label={tx('参考点选择')}>{!wholeSite&&<button className="seg-btn" type="button" disabled={drawingMask||selectingCustom||!!r.carport} aria-pressed={coreEdition&&referenceMode==='corners'&&!r.carport&&!selectingCustom} onClick={()=>{if(coreEdition)setReferenceMode('corners');useRoofCorners(coreEdition);}}>{tx('屋面角点')}</button>}<button className="seg-btn" type="button" disabled={drawingMask||selectingCustom} aria-pressed={coreEdition&&(selectingCustom||referenceMode==='custom'||!!r.carport)} onClick={()=>{if(coreEdition)startCustom();else setTool('pointPlan');}}>{tx('自定义点')}</button></div>{!coreEdition&&pointTools}</>}
  {lines&&<LineTools view={view!} tool={tool} setTool={setTool} solve={solve} northAngle={northAngle} change={patch=>{checkpoint();updateView(patch);}} openGuide={setGuide}/>}

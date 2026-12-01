@@ -274,7 +274,7 @@ function App() {
       setPrevious(arrays);
       setArrays(result.arrays);
       setSelected(null);
-      setLayoutMessage(tx('已排布 {0} 块 / {1} kWp · 前后净距 {2} m{3}{4}',result.count,(result.count * moduleSpec.power / 1000).toFixed(2),result.rowGap.toFixed(2),result.shortened ? tx(' · 允许部分遮挡') : "",result.capped ? tx(' · 已达完整连排数量上限') : ""));
+      setLayoutMessage(tx('已排布 {0} 块 / {1} kWp · 前后净距 {2} m{3}{4}',result.count,(result.count * moduleSpec.power / 1000).toFixed(1),result.rowGap.toFixed(2),result.shortened ? tx(' · 允许部分遮挡') : "",result.capped ? tx(' · 已达完整连排数量上限') : ""));
     } catch(e) { setLayoutMessage(tx('请检查参数：{0}。组件长宽 0.2–5m，功率 1–2000Wp，平屋面连排 1–{1}，坡屋面 1–6、列数 1–100，间距不得为负。',e instanceof Error ? e.message : tx('排布失败'),MAX_FLAT_TABLE_ROWS)); }
   };
   const issues = useMemo(()=>activeRoofIssues(active,designRays,overlappingRoofs,shadowSources),[active,designRays,overlappingRoofs,shadowSources]),

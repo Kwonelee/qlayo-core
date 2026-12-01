@@ -64,7 +64,12 @@ function siteWire(roofs:RoofDesign[]){
 }
 // Error colours: good, check, wrong.
 export const errorColor=(e?:number)=>e===undefined?'#c7ced4':e<3?'#2fbf71':e<8?'#ffad33':'#ff4f5e';
-const label=(p:PhotoPoint,text:string,unit:number,color='white')=><text pointerEvents="none" x={p.x+unit*11} y={p.y-unit*10} fill={color} stroke="#153344" paintOrder="stroke" strokeWidth={unit*3} fontSize={unit*15} fontWeight={600}>{text}</text>;
+type LabelBounds={x:number;y:number;w:number;h:number};
+function label(p:PhotoPoint,text:string,unit:number,color='white',bounds?:LabelBounds){
+ const left=bounds&&p.x+unit*(12+10*text.length)>bounds.x+bounds.w;
+ const below=bounds&&p.y-unit*24<bounds.y;
+ return <text pointerEvents="none" textAnchor={left?'end':'start'} x={p.x+(left?-1:1)*unit*9} y={p.y+(below?20:-8)*unit} fill={color} stroke="#153344" paintOrder="stroke" strokeWidth={unit*3} fontSize={unit*15} fontWeight={600}>{text}</text>;
+}
 const markOf=(v:PhotoView,id:string)=>v.marks.find(k=>k.anchor.kind==='site'&&k.anchor.pointId===id);
 /** The next point to click in this photo: the first site point with no mark yet (skipped points have a mark without a position). */
 export const nextPoint=(v:PhotoView,sites:SitePoint[],after?:string)=>{const i=after?sites.findIndex(p=>p.id===after):-1;return [...sites.slice(i+1),...sites.slice(0,i+1)].find(p=>!markOf(v,p.id));};
@@ -108,7 +113,7 @@ function RoofCornerDot({point,unit,active}:{point:PhotoPoint;unit:number;active:
 }
 /** The photo with its clicked points (coloured by error, with a thin line to where the camera expects them), dashed rings where the unclicked
  * points should be, and the whole site as a wireframe. */
-export function PointPhotoOverlay({view,sites,solve,roofs,unit,active,tool,compact=false,roofCorners=false}:{view:PhotoView;sites:SitePoint[];solve?:PointSolve;roofs:RoofDesign[];unit:number;active?:string;tool:string;compact?:boolean;roofCorners?:boolean}){
+export function PointPhotoOverlay({view,sites,solve,roofs,unit,active,tool,bounds,compact=false,roofCorners=false}:{bounds?:LabelBounds;view:PhotoView;sites:SitePoint[];solve?:PointSolve;roofs:RoofDesign[];unit:number;active?:string;tool:string;compact?:boolean;roofCorners?:boolean}){
  const camera=solve?.camera,wire=camera&&!compact?siteWire(roofs).flatMap(s=>{const q=projectSegment(camera,s.A,s.B);return q?[{...s,a:q[0],b:q[1]}]:[];}):[];
  const corners=roofCorners?sites.map(p=>markOf(view,p.id)?.at):[];
  const closed=corners.length===4&&corners.every(Boolean);
@@ -128,25 +133,25 @@ export function PointPhotoOverlay({view,sites,solve,roofs,unit,active,tool,compa
    if(k?.at&&roofCorners)return <g key={p.id}>
     <circle data-kind="pmark" data-point={p.id} cx={k.at.x} cy={k.at.y} r={unit*10} fill="transparent" pointerEvents={tool==='pointPhoto'?'all':'none'}/>
     <RoofCornerDot point={k.at} unit={unit} active={on}/>
-    {label(k.at,String(i+1),unit*.8)}
+    {label(k.at,String(i+1),unit*.8,undefined,bounds)}
    </g>;
    if(k?.at){const e=solve?.errors[p.id];return <g key={p.id}>{q&&<line pointerEvents="none" x1={k.at.x} y1={k.at.y} x2={q.x} y2={q.y} stroke="#ff4f5e" strokeWidth={unit*1.5}/>}
     {on&&<circle pointerEvents="none" cx={k.at.x} cy={k.at.y} r={unit*13} fill="none" stroke="#ffe066" strokeWidth={unit*2.5}/>}
-    <circle data-kind="pmark" data-point={p.id} cx={k.at.x} cy={k.at.y} r={unit*7} fill={errorColor(e)} stroke="#102030" strokeWidth={unit*1.5} style={tool==='pointPhoto'?undefined:{pointerEvents:'none'}}/>{label(k.at,String(i+1),unit)}</g>;}
+    <circle data-kind="pmark" data-point={p.id} cx={k.at.x} cy={k.at.y} r={unit*7} fill={errorColor(e)} stroke="#102030" strokeWidth={unit*1.5} style={tool==='pointPhoto'?undefined:{pointerEvents:'none'}}/>{label(k.at,String(i+1),unit,undefined,bounds)}</g>;}
    if(!q||k)return null;
-   return <g key={p.id} pointerEvents="none"><circle cx={q.x} cy={q.y} r={unit*(on?14:10)} fill="none" stroke={on?'#ffe066':'#ffffff'} strokeWidth={unit*(on?2.5:1.5)} strokeDasharray={`${unit*4} ${unit*3}`}/>{label(q,String(i+1),unit,on?'#ffe066':'#ffffffcc')}</g>;})}
+   return <g key={p.id} pointerEvents="none"><circle cx={q.x} cy={q.y} r={unit*(on?14:10)} fill="none" stroke={on?'#ffe066':'#ffffff'} strokeWidth={unit*(on?2.5:1.5)} strokeDasharray={`${unit*4} ${unit*3}`}/>{label(q,String(i+1),unit,on?'#ffe066':'#ffffffcc',bounds)}</g>;})}
  </g>;
 }
 /** Model corners and posts (small dots) and the picked site points (numbered) over the plan. */
-export function PointPlanOverlay({sites,targets,unit,active,hover,numbered=true,roofCorners=false}:{sites:SitePoint[];targets:SnapTarget[];unit:number;active?:string;hover?:{x:number;z:number};numbered?:boolean;roofCorners?:boolean}){
+export function PointPlanOverlay({sites,targets,unit,active,hover,numbered=true,roofCorners=false,labelScale=1}:{labelScale?:number;sites:SitePoint[];targets:SnapTarget[];unit:number;active?:string;hover?:{x:number;z:number};numbered?:boolean;roofCorners?:boolean}){
  const dot={roof:'#2484b5',panel:'#1c9aa0',post:'#334250'};
  return <g>
   <g pointerEvents="none">{targets.map((t,i)=>t.mid?<circle key={i} cx={t.x} cy={t.z} r={unit*2.5} fill="white" stroke={dot[t.kind]} strokeWidth={unit}/>:<circle key={i} cx={t.x} cy={t.z} r={unit*(t.kind==='post'?2.5:3)} fill={dot[t.kind]}/>)}</g>
   {sites.map((p,i)=>roofCorners?<g key={p.id}>
    <RoofCornerDot point={{x:p.x,y:p.z}} unit={unit} active={active===p.id}/>
-   {numbered&&label({x:p.x,y:p.z},String(i+1),unit*.8)}
+   {numbered&&label({x:p.x,y:p.z},String(i+1),unit*.8*labelScale)}
   </g>:<g key={p.id}>{active===p.id&&<circle pointerEvents="none" cx={p.x} cy={p.z} r={unit*13} fill="none" stroke="#307c77" strokeWidth={unit*2.5}/>}
-   <circle data-kind="site" data-point={p.id} cx={p.x} cy={p.z} r={unit*7} fill="#307c77" stroke="white" strokeWidth={unit*1.5}/>{numbered&&label({x:p.x,y:p.z},String(i+1),unit)}</g>)}
+   <circle data-kind="site" data-point={p.id} cx={p.x} cy={p.z} r={unit*7} fill="#307c77" stroke="white" strokeWidth={unit*1.5}/>{numbered&&label({x:p.x,y:p.z},String(i+1),unit*labelScale)}</g>)}
   {hover&&<circle pointerEvents="none" cx={hover.x} cy={hover.z} r={unit*9} fill="none" stroke="#307c77" strokeWidth={unit*2}/>}
  </g>;
 }
