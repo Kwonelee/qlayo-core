@@ -221,7 +221,7 @@ export function autoLayout(roof:Footprint,obstacles:Obstacle[],options:LayoutOpt
  for(const o of obstacles)if(o.topLayout&&(!Number.isFinite(o.topLayout.tilt)||o.topLayout.tilt<0||o.topLayout.tilt>60||!Number.isFinite(o.topLayout.edge)||o.topLayout.edge<0||o.topLayout.edge>20))throw new Error(tx("附属建筑顶部参数无效"));
  if(roof.outline&&(options.carport||(options.pitch&&options.pitch.kind!=='gable')))throw new Error(tx("多段线轮廓仅支持平屋面、双坡屋面、连坡屋面和障碍建筑"));
  if(options.shadowLatitude!==undefined&&(!Number.isFinite(options.shadowLatitude)||Math.abs(options.shadowLatitude)>90))throw new Error(tx('阴影校核纬度无效'));
- if(!layoutShadowRays(options).length)throw new Error(tx('选定校核时段没有有效日照，请调整阴影校核设置'));
+ if(!layoutShadowRays(options).length)throw new Error(options.shadowWindow?tx('选定校核时段没有有效日照，请调整阴影校核设置'):tx('所在地冬至没有有效日照，需另定校核时段；当前自动校核不适用'));
  const result=baseAutoLayout(roof,obstacles,options,neighbors);if(options.carport)return result;
  const arrays=[...result.arrays];let count=result.count,capped=!!result.capped;const limit=options.limit??MAX_PROJECT_PANELS;
  for(const host of obstacles.filter(o=>o.kind!=='keepout'&&o.topLayout?.enabled)){

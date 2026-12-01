@@ -27,6 +27,7 @@ function projectCaster(vertices:Vertex[],plane:Plane,sun:SunRay):Point[]{
  const d=sun.y-plane.sx*sun.x-plane.sz*sun.z;
  if(d<=EPS)return []; // No direct sun reaches the front of this panel plane.
  const distances=vertices.map(p=>p.y-plane.sx*p.x-plane.sz*p.z-plane.h);
+ if(!distances.some(distance=>distance>EPS))return [];
  const clipped=vertices.filter((_,i)=>distances[i]>=0);
  const n=vertices.length/2;
  const clipEdge=(i:number,j:number)=>{

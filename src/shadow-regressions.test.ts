@@ -97,3 +97,20 @@ it('flags pitched roofs with parapets or neighboring buildings in shadowNotice',
  expect(shadowNotice(site,[pitched],.5,true)).toBeDefined();
 });
 
+
+it('invalidates a carport layout saved before the denser neighbor-shadow check',()=>{
+ const canopy={...receiver,carport:{double:false,clearance:3,percent:5},wallHeight:0};
+ const building={...north,flatHeight:20,shadingOnly:true};
+ const current=JSON.parse(layoutSignatureFor(canopy,.5,[building]));
+ expect(current.carportShadowRevision).toBe(1);
+ const old={...current};
+ delete old.carportShadowRevision;
+ expect(JSON.stringify(old)).not.toBe(layoutSignatureFor(canopy,.5,[building]));
+});
+
+it('does not project a shadow if a caster only touches the receiving plane',()=>{
+ const model=createPanelOcclusion(roof,[{...room,height:2}],0,0,[{x:0,y:1,z:-1}]);
+ const boundary=[{x:-6,z:-6},{x:6,z:-6},{x:6,z:6},{x:-6,z:6}];
+ expect(model.planeRegions({h:2,sx:0,sz:0},boundary)).toHaveLength(0);
+ expect(model.planeRegions({h:1.99,sx:0,sz:0},boundary).length).toBeGreaterThan(0);
+});

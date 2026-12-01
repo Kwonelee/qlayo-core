@@ -85,6 +85,12 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
   };
   const cellValid=(x:number,chosenZ:number,chosen:number)=>{
    const chosenDepth=(chosen*m.length+(chosen-1)*m.gap)*kz;
+   // Sliding can make a previously blocked grid cell usable. Check its
+   // setback again before allowing it into the final layout.
+   const freeCenter=slopeAcrossBands?x:chosenZ;
+   const freeSize=slopeAcrossBands?w:chosenDepth;
+   const halfExtent=(slopeAcrossBands?roofW:roofD)/2-o.edge;
+   if(Math.abs(freeCenter)+freeSize/2>halfExtent+1e-7)return {ok:false,side:0};
    const c=local(x,chosenZ),rect={...c,width:w,depth:chosenDepth,yaw:turned?-Math.PI/2:0},v=corners(rect).map(t=>p.axis==='x'?t.x:t.z);
    const side=p.kind==='gable'?(spanIndex*2+(c[p.axis]<mid?0:1)):0;
    const insideOutline=!roof.outline||polygonContains(roof.outline,corners(rect),o.edge);
@@ -119,7 +125,7 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
    const pushCandidate=(cols:number[])=>{
     const clipped=cols.filter(x=>x-w/2>=start-1e-7&&x+w/2<=end+1e-7);
     if(!clipped.length)return;
-    const key=`${clipped.length}:${clipped[0].toFixed(4)}:${clipped.at(-1)!.toFixed(4)}`;
+    const key=clipped.map(x=>x.toFixed(7)).join(',');
     if(!seen.has(key)){seen.add(key);candidates.push(clipped);}
    };
    pushCandidate(fitted);
