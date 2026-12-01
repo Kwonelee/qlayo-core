@@ -1,11 +1,11 @@
 import {ShapeUtils,Vector2} from 'three';
-import {corners,type Point} from './domain';
-import {carportSpan} from './carport';
+import {corners,footprint,PITCHED_PANEL_OFFSET,type Point} from './domain';
+import {carportLayout,carportSpan} from './carport';
 import {gableParapetPlan,gableCopingHeight} from './gable-parapet';
 import {gableSlopeTriangles} from './gable-geometry';
 import {maxRoofHeight,roofHeight,roofGradient} from './pitched-roof';
 import {createPanelOcclusion,type ShadowCaster} from './panel-occlusion';
-import {geographicYaw,toLocal,toWorld,type RoofDesign} from './roof-project';
+import {geographicYaw,toLocal,toWorld,worldObstacle,type RoofDesign} from './roof-project';
 import {parapets} from './shadow-zones';
 import type {ShadowRays} from './solar';
 import {layoutShadowRays} from './shadow-check';
@@ -27,6 +27,19 @@ function roofPlanes(r:RoofDesign,trimParapet=false){
  return outline?ShapeUtils.triangulateShape(outline.map(p=>new Vector2(p.x,p.z)),[]).map(face=>face.map(i=>outline[i])):[rectangle(-x,-z,x,z)];
 }
 
+/** Above-roof structures can reach a neighbor even when the roof itself cannot. */
+export function adjacentObstacleCasters(source:RoofDesign,receiver:RoofDesign,minimumY:number,reach:number,radius:number):ShadowCaster[]{
+ const datum=roofShadowDatum(receiver);
+ return source.obstacles.flatMap(obstacle=>{
+  if(obstacle.kind==='keepout'||obstacle.height<=0)return [];
+  const world=worldObstacle(obstacle,source);
+  const bottom=world.baseHeight??ground,top=bottom+world.height;
+  if(top<=minimumY||Math.hypot(world.x-receiver.x,world.z-receiver.z)>radius+Math.hypot(world.width,world.depth)/2+(top-minimumY)*reach)return [];
+  const ring=corners(world).map(p=>toLocal(p,receiver));
+  return [{id:world.id,name:world.name,vertices:[...ring.map(p=>({...p,y:bottom-datum})),...ring.map(p=>({...p,y:top-datum}))]}];
+ });
+}
+
 /** Adjacent building prisms, transformed to the receiver's panel coordinates. */
 export const layoutShadowSources=(roofs:readonly RoofDesign[],includeAll:boolean)=>includeAll?roofs:roofs.filter(roof=>roof.shadingOnly);
 
@@ -40,10 +53,11 @@ export function neighborShadowCasters(receiver:RoofDesign,roofs:readonly RoofDes
  const radius=Math.hypot(Math.max(receiver.roof.width,canopy),Math.max(receiver.roof.depth,canopy))/2;
  return roofs.flatMap(source=>{
   if(source.id===receiver.id||source.carport)return [];
+  const objects=adjacentObstacleCasters(source,receiver,minimumY,maximumReach,radius);
   const pitch=source.pitch;
-  const top=pitch?maxRoofHeight(source.roof,pitch)+.025+source.wallHeight:roofShadowDatum(source)+source.wallHeight;
+  const top=pitch?maxRoofHeight(source.roof,pitch)+.025+(pitch.kind==='gable'?source.wallHeight:0):roofShadowDatum(source)+source.wallHeight;
   // A full-height shadow ray cannot reach a receiver outside this conservative bound.
-  if(top<=minimumY||Math.hypot(source.x-receiver.x,source.z-receiver.z)>radius+Math.hypot(source.roof.width,source.roof.depth)/2+.2+(top-minimumY)*maximumReach)return [];
+  if(top<=minimumY||Math.hypot(source.x-receiver.x,source.z-receiver.z)>radius+Math.hypot(source.roof.width,source.roof.depth)/2+.2+(top-minimumY)*maximumReach)return objects;
   const solid=(ring:Point[],height:(p:Point)=>number):ShadowCaster=>{
    const plan=ring.map(p=>toLocal(toWorld(p,source),receiver));
    return {id:`neighbor-${source.id}`,name:source.name,vertices:[
@@ -52,7 +66,7 @@ export function neighborShadowCasters(receiver:RoofDesign,roofs:readonly RoofDes
   };
   if(pitch?.kind==='gable'&&source.wallHeight>0&&!source.roof.outline&&!pitch.spans){
    const {cells,surface,coping}=gableParapetPlan(source.roof,pitch,source.wallHeight);
-   return cells.map(cell=>solid(cell.outline,cell.deck?surface:coping));
+   return [...objects,...cells.map(cell=>solid(cell.outline,cell.deck?surface:coping))];
   }
   const faces=roofPlanes(source,pitch?.kind==='gable'&&source.wallHeight>0).map(face=>solid(face,p=>pitch?roofHeight(source.roof,pitch,p.x,p.z):roofShadowDatum(source)));
   if(!pitch)for(const wall of parapets(source.roof,source.wallHeight)){
@@ -63,18 +77,28 @@ export function neighborShadowCasters(receiver:RoofDesign,roofs:readonly RoofDes
     faces.push(solid(corners(wall),()=>coping));
    }
   }
-  return faces;
+  return [...objects,...faces];
  });
 }
 
 export function neighborRoofShadowZones(r:RoofDesign,casters:readonly ShadowCaster[],rays:ShadowRays,referenceHeight:number){
- if(r.carport||!casters.length)return [];
+ if(!casters.length)return [];
  const model=createPanelOcclusion(r.roof,[],0,geographicYaw(r),rays,casters);
  return roofOcclusionZones(r,model,referenceHeight);
 }
 
 export function roofOcclusionZones(r:RoofDesign,model:ReturnType<typeof createPanelOcclusion>,referenceHeight:number){
- if(r.carport)return [];
+ if(r.carport){
+  // Use the canopy's complete candidate footprint, including panels excluded by
+  // the check, so the user can see why an empty part of the canopy was omitted.
+  const {arrays}=carportLayout(r.roof,[],{...r.layoutOptions,carport:r.carport,module:r.moduleSpec});
+  return arrays.flatMap(array=>{
+   const {sx,sz,height}=array.surface!;
+   const angle=(180-array.azimuth)*Math.PI/180;
+   const dx=sx*Math.cos(angle)+sz*Math.sin(angle),dz=-sx*Math.sin(angle)+sz*Math.cos(angle);
+   return model.planeRegions({sx:dx,sz:dz,h:height+PITCHED_PANEL_OFFSET-dx*array.x-dz*array.z},corners(footprint(array)));
+  });
+ }
  return roofPlanes(r,true).flatMap(face=>{
   const origin=face[0],center=face.reduce((p,v)=>({x:p.x+v.x/face.length,z:p.z+v.z/face.length}),{x:0,z:0});
   const pitch=r.pitch;

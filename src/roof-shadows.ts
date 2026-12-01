@@ -1,9 +1,9 @@
 import {createRoofOcclusion} from './array-shadows';
 import {layoutAreaIssues} from './layout-area';
-import {carportBoundary} from './carport';
+import {carportBoundary,carportSpan} from './carport';
 import {corners,detect,DEFAULT_FRONT_HEIGHT,PITCHED_PANEL_OFFSET,type Point} from './domain';
 import {gableParapetPlan} from './gable-parapet';
-import {gableOuterLoop,gableSelfShadowCasters} from './gable-geometry';
+import {gableOuterLoop} from './gable-geometry';
 import {insetRoof} from './flat-roof-shell';
 import {layoutShadowSources,neighborRoofShadowZones,neighborShadowCasters,roofOcclusionZones} from './neighbor-shadows';
 import {cross,insidePolygon} from './polygon';
@@ -44,7 +44,7 @@ export function worldIssues(roofs:RoofDesign[],rays:readonly SunRay[],includeNei
 /** Actual shaded module surfaces, rather than a shadow mask on the roof below. */
 export function worldPanelShadowZones(roofs:RoofDesign[],rays:readonly SunRay[],includeNeighbors=true){
  const sources=layoutShadowSources(roofs,includeNeighbors);
- return roofs.flatMap(r=>{const model=createRoofOcclusion(r,rays,sources);return r.arrays.flatMap(a=>model.regions(a).map(z=>({...z,id:`${r.id}/${a.id}/${z.id}`,points:z.points.map(p=>toWorld(p,r))})));});
+ return roofs.flatMap(r=>{const model=createRoofOcclusion(r,rays,sources);return r.arrays.flatMap(a=>model.regions(a,true).map(z=>({...z,id:`${r.id}/${a.id}/${z.id}`,points:z.points.map(p=>toWorld(p,r))})));});
 }
 
 /** Portion of an edge covered by another counterclockwise convex shadow. */
@@ -70,12 +70,12 @@ function shadowBoundary(roof:RoofDesign,rays:ShadowRays,roofs:readonly RoofDesig
  const samples=new Map<string,Point[][]>();
  const frontHeight=roof.pitch?PITCHED_PANEL_OFFSET:roof.layoutOptions.frontHeight??DEFAULT_FRONT_HEIGHT;
  const hasGableParapet=roof.pitch?.kind==='gable'&&roof.wallHeight>0;
- const selfCasters=roof.pitch?.kind==='gable'&&roof.pitch.spans&&roof.pitch.spans.length>1?gableSelfShadowCasters(roof.roof,roof.pitch,tx('相邻坡面')):[];
- const neighbors=rays.envelopes?[]:[...neighborShadowCasters(roof,roofs,rays),...selfCasters];
- const zones=rays.envelopes?roofOcclusionZones(roof,createRoofOcclusion(roof,rays,roofs),frontHeight):rays.flatMap(ray=>[...roofShadowZones(roof,[ray],frontHeight),...neighborRoofShadowZones(roof,neighbors,[ray],frontHeight)]);
+ const useRoofOcclusion=!!rays.envelopes||roof.pitch?.kind==='gable';
+ const neighbors=useRoofOcclusion?[]:neighborShadowCasters(roof,roofs,rays);
+ const zones=useRoofOcclusion?roofOcclusionZones(roof,createRoofOcclusion(roof,rays,roofs),frontHeight):rays.flatMap(ray=>[...roofShadowZones(roof,[ray],frontHeight),...neighborRoofShadowZones(roof,neighbors,[ray],frontHeight)]);
  for(const zone of zones){
    // Treat the four connected sides as one shadow when outlining the envelope.
-   const id=hasGableParapet&&/^shadow-wall-[0-3]$/.test(zone.id)?'gable-parapet':zone.id;
+   const id=hasGableParapet&&/^(?:shadow-)?wall-[0-3]$/.test(zone.id)?'gable-parapet':zone.id;
    const polygons=samples.get(id)??[];
    polygons.push(zone.points);
    samples.set(id,polygons);
@@ -100,6 +100,14 @@ function shadowBoundary(roof:RoofDesign,rays:ShadowRays,roofs:readonly RoofDesig
  return segments;
 }
 
+function carportShadowHeight(roof:RoofDesign,p:Point){
+ const carport=roof.carport!;
+ const {slope,wing,centerGap}=carportSpan(carport,roof.moduleSpec);
+ const across=roof.layoutOptions.portrait?p.x:p.z;
+ const offset=carport.double?Math.abs(across)-(wing+centerGap)/2:across*(carport.slopeSign??1);
+ return -3.5+carport.clearance+.25+(wing/2+offset)*slope;
+}
+
 /** Roof-local check boundaries, clipped to the footprint and draped over the ridge. */
 export function winterCheckLines(roofs:RoofDesign[],rays:ShadowRays,includeNeighbors=true){
  const positions:number[]=[];
@@ -109,7 +117,7 @@ export function winterCheckLines(roofs:RoofDesign[],rays:ShadowRays,includeNeigh
   const pitch=roof.pitch;
   const footprint=pitch?.kind==='gable'&&roof.wallHeight>0
    ?(roof.roof.outline||pitch.spans?insetRoof(gableOuterLoop(roof.roof),.2).inner:gableParapetPlan(roof.roof,pitch,roof.wallHeight).deck)
-   :corners({...roof.roof,x:0,z:0,yaw:0});
+   :roof.carport?[]:corners({...roof.roof,x:0,z:0,yaw:0});
   const breaks=pitch?.kind==='gable'?gableSpans(roof.roof,pitch).flatMap(s=>[s.start,(s.start+s.end)/2,s.end]):[];
   for(const [a,b] of shadowBoundary(roof,rays,sources)){
    const dx=b.x-a.x,dz=b.z-a.z;
@@ -129,10 +137,10 @@ export function winterCheckLines(roofs:RoofDesign[],rays:ShadowRays,includeNeigh
    const at=(t:number)=>({x:a.x+t*dx,z:a.z+t*dz});
    for(let j=1;j<cuts.length;j++){
     const start=cuts[j-1],end=cuts[j];
-    if(end-start<1e-9||!insidePolygon(at((start+end)/2),footprint))continue;
+    if(end-start<1e-9||(footprint.length&&!insidePolygon(at((start+end)/2),footprint)))continue;
     for(const t of [start,end]){
      const local=at(t),world=toWorld(local,roof);
-     const y=pitch?roofHeight(roof.roof,pitch,local.x,local.z):(roof.flatHeight??3.5)-3.5;
+     const y=roof.carport?carportShadowHeight(roof,local):pitch?roofHeight(roof.roof,pitch,local.x,local.z):(roof.flatHeight??3.5)-3.5;
      positions.push(world.x,y+.035,world.z);
     }
    }

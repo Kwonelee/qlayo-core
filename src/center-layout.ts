@@ -24,7 +24,7 @@ function centeredOffset(tables:Point[][],obstacles:Point[][],axis:'x'|'z',min:nu
    if(blocker.along.min>=along.max)upper=Math.min(upper,blocker.along.min-along.max);
   }
  }
- return (lower+upper)/2;
+ return lower<=upper?(lower+upper)/2:0;
 }
 
 // Move the whole layout together so panel count and all internal clearances stay unchanged.

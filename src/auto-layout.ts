@@ -5,7 +5,6 @@ import {activeLayoutArea,layoutAreaProblem} from './layout-area';
 import {centerLayout} from './center-layout';
 import {polygonContains,signedArea,type Footprint} from './polygon';
 import {buildingContext} from './building-top';
-import {pitchedShadowZones} from './pitched-shadow-zones';
 import { MAX_FLAT_TABLE_ROWS, MAX_PROJECT_PANELS } from './project-limits';
 import { carportLayout, type CarportOptions } from './carport';
 import { standardPitchedLayout } from './standard-pitched-layout';
@@ -15,7 +14,7 @@ import {recommendedGap} from './solar';
 import {layoutShadowRays,type ShadowWindow} from './shadow-check';
 import {slopedObstacleHeights} from './building-top';
 import {pitchedParapetCasters} from './pitched-shadow-zones';
-import { shadowZones, parapets } from './shadow-zones';
+import { parapets } from './shadow-zones';
 import { corners, geometry, initial, overlaps, defaultModule, DEFAULT_FRONT_HEIGHT, validModule, type ModuleSpec, type Obstacle, type PVArray } from './domain';
 
 export type LayoutOptions = {
@@ -79,13 +78,14 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
   const rays=layoutShadowRays(options),yaw=options.roofYaw??0;
   const selfCasters=options.pitch?.kind==='gable'&&options.pitch.spans&&options.pitch.spans.length>1?gableSelfShadowCasters(roof,options.pitch,tx('相邻坡面')):[];
   const allNeighbors=selfCasters.length?[...neighbors,...selfCasters]:neighbors;
-  const pitchedObjects=options.shadowWindow&&options.pitch?[...obstacles.map(o=>({...o,...slopedObstacleHeights(roof,options.pitch!,o)})),...pitchedParapetCasters(roof,options.pitch,options.wallHeight??0)]:[];
+  const usePitchedOcclusion=!!options.pitch;
+  const pitchedObjects=usePitchedOcclusion?[...obstacles.map(o=>({...o,...slopedObstacleHeights(roof,options.pitch!,o)})),...pitchedParapetCasters(roof,options.pitch!,options.wallHeight??0)]:[];
   const neighborBlocked=allNeighbors.length||pitchedObjects.length?createPanelOcclusion(roof,pitchedObjects,0,yaw,rays,allNeighbors).blocked:undefined;
   if(options.carport)return carportLayout(roof,obstacles,{...options,carport:options.carport,neighborBlocked});
   const lightweight=options.module?.kind==='lightweight'||(options.module?.kind===undefined&&!!options.pitch);
   if(lightweight)return pitchedLayout(roof,obstacles,{...options,
-   neighborBlocked:options.shadowWindow&&!options.pitch?createPanelOcclusion(roof,obstacles,options.wallHeight??.32,yaw,rays,allNeighbors).blocked:neighborBlocked,
-   forbidden:options.shadowWindow?[]:options.pitch?pitchedShadowZones(roof,obstacles,options.pitch,yaw,rays,0,options.wallHeight):shadowZones(roof,obstacles,options.wallHeight??.32,yaw,rays),
+   neighborBlocked:!options.pitch?createPanelOcclusion(roof,obstacles,options.wallHeight??.32,yaw,rays,allNeighbors).blocked:neighborBlocked,
+   forbidden:[],
    pitch:options.pitch??{kind:'single',axis:'z',high:-1,percent:0,eave:3.5}});
   if(options.pitch)return standardPitchedLayout(roof,obstacles,options,neighborBlocked);
   if (![roof.width, roof.depth, options.tilt, options.edge, options.gap, options.maxColumns].every(Number.isFinite) || roof.width <= 0 || roof.depth <= 0 || options.edge < 0 || options.gap < 0 || options.tilt < 0 || options.tilt > 60 || !Number.isInteger(options.maxColumns) || options.maxColumns < 1 || options.maxColumns > 100) throw new Error(tx('排布参数无效'));
@@ -115,15 +115,32 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
   const right=Math.min(localRoof.width/2-options.edge,scanArea?Math.max(...scanArea.map(p=>p.x)):Infinity),bottom=Math.min(localRoof.depth/2-options.edge,scanArea?Math.max(...scanArea.map(p=>p.z)):Infinity);
   const limit=options.limit??MAX_PROJECT_PANELS;
   const bandGeometry=Array.from({length:rows},(_,i)=>geometry({...template,rows:i+1}));
-  const scan=(step:1|-1)=>{
+  const scan=(step:1|-1,xOffset=0,fromBottom=false)=>{
     const arrays:PVArray[]=[];
     let count=0,leadingDistance=0;
-    for(let top=start;top<bottom;){
-      let bandRows=rows;
-      while(bandRows>0&&top+bandGeometry[bandRows-1].depth>bottom+1e-7)bandRows--;
-      if(!bandRows)break;
-      const bandTemplate={...template,rows:bandRows},g=bandGeometry[bandRows-1],z=top+g.depth/2;
-      top+=g.depth+rowGap;
+    const rowSpecs:{z:number;bandRows:number;g:typeof bandGeometry[number]}[]=[];
+    if(!fromBottom){
+      for(let top=start;top<bottom;){
+        let bandRows=rows;
+        while(bandRows>0&&top+bandGeometry[bandRows-1].depth>bottom+1e-7)bandRows--;
+        if(!bandRows)break;
+        const g=bandGeometry[bandRows-1];
+        rowSpecs.push({z:top+g.depth/2,bandRows,g});
+        top+=g.depth+rowGap;
+      }
+    }else{
+      for(let bot=bottom;bot>start;){
+        let bandRows=rows;
+        while(bandRows>0&&bot-bandGeometry[bandRows-1].depth<start-1e-7)bandRows--;
+        if(!bandRows)break;
+        const g=bandGeometry[bandRows-1];
+        rowSpecs.push({z:bot-g.depth/2,bandRows,g});
+        bot-=g.depth+rowGap;
+      }
+      rowSpecs.reverse();
+    }
+    for(const {z,bandRows,g} of rowSpecs){
+      const bandTemplate={...template,rows:bandRows};
       const tableHeightOffset=(chosen:number)=>(bandRows-chosen)*(g.l+module.gap)*Math.sin(g.tilt);
       let run:number[]=[],runRows=bandRows,runZ=z,firstFullDistance:number|undefined;
       const flush=()=>{
@@ -131,7 +148,7 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
         arrays.push({...bandTemplate,rows:runRows,...(runRows<bandRows?{tableHeightOffset:tableHeightOffset(runRows)}:{}),id:`auto-${arrays.length+1}`,name:tx('阵列 {0}',arrays.length+1),...local((run[0]+run[run.length-1])/2,runZ),columns:run.length});
         run=[];
       };
-      const begin=step===1?left+g.w/2:right-g.w/2;
+      const begin=(step===1?left+g.w/2:right-g.w/2)+step*xOffset;
       const end=step===1?right-g.w/2:left+g.w/2;
       if(step*(end-begin)<-1e-7)break;
       for(let x=begin;step*(x-end)<=1e-7;){
@@ -145,7 +162,7 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
         let full=false;
         if(!chosen)flush();
         else{
-          if(chosen===bandRows)firstFullDistance??=Math.abs(x-begin);
+          if(chosen===bandRows)firstFullDistance??=Math.abs(x-(step===1?left+g.w/2:right-g.w/2));
           if(count+chosen>limit){flush();return {arrays,count,capped:true,leadingDistance:leadingDistance+(firstFullDistance??Math.abs(end-begin))};}
           if(run.length&&chosen!==runRows)flush();
           runRows=chosen;runZ=chosenZ;run.push(x);count+=chosen;
@@ -171,10 +188,27 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
     -arrays.length,
    ];
   };
-  const fromLeft=scan(1),fromRight=scan(-1);
-  const leftScore=score(fromLeft),rightScore=score(fromRight);
-  const firstDifference=rightScore.findIndex((value,index)=>value!==leftScore[index]);
-  const best=firstDifference>=0&&rightScore[firstDifference]>leftScore[firstDifference]?fromRight:fromLeft;
+  const better=(a:number[],b:number[])=>{
+   const i=a.findIndex((value,index)=>value!==b[index]);
+   return i>=0&&a[i]>b[i];
+  };
+  let best=scan(1),bestScore=score(best);
+  const tryCandidate=(candidate:ReturnType<typeof scan>)=>{
+   const s=score(candidate);
+   if(better(s,bestScore)){best=candidate;bestScore=s;}
+  };
+  tryCandidate(scan(-1));
+  const obstructed=obstacles.length>0||(options.wallHeight??.32)>0||neighbors.length>0||!!boundary||!!area;
+  if(!best.capped&&obstructed){
+   tryCandidate(scan(1,0,true));
+   tryCandidate(scan(-1,0,true));
+   const colPitch=bandGeometry[0].w+module.gap;
+   for(let phase=1;phase<8;phase++){
+    const offset=phase*colPitch/8;
+    tryCandidate(scan(1,offset,false));
+    tryCandidate(scan(-1,offset,false));
+   }
+  }
   const arrays=options.alignment==='center'?centerLayout(best.arrays,roof,options.edge,obstacles,[],area,occlusion.blocked):best.arrays;
   return {arrays,count:best.count,capped:best.capped,rowGap,...spacing};
 }

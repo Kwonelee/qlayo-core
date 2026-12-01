@@ -253,7 +253,7 @@ function App() {
   const running = progress.startsWith("第")||progress.startsWith("Round");
   const edges={edge:globalEdge,ridge:globalRidgeEdge};
   const activeEdges=roofLayoutEdges(active,edges);
-  const shadowSources=useMemo(()=>layoutShadowSources(roofs,coreEdition),[roofs]);
+  const shadowSources=useMemo(()=>layoutShadowSources(roofs,true),[roofs]);
   const currentSignature = layoutSignatureFor(active,edges,shadowSources);
   const layoutStale = layoutSignature !== currentSignature;
   const needsOutline=!!baseImage&&(!baseImage.metersPerPixel||!hasSelection);
@@ -424,7 +424,7 @@ function App() {
       });
       if(affectsLayout)return invalidateRoofLayoutForElements(r,nextObstacles);
       const next={...r,obstacles:nextObstacles};
-      return {...next,layoutSignature:r.layoutSignature===layoutSignatureFor(r,edges,layoutShadowSources(rs,coreEdition))?layoutSignatureFor(next,edges,layoutShadowSources(rs,coreEdition)):r.layoutSignature};
+      return {...next,layoutSignature:r.layoutSignature===layoutSignatureFor(r,edges,layoutShadowSources(rs,true))?layoutSignatureFor(next,edges,layoutShadowSources(rs,true)):r.layoutSignature};
     }));
 
   };
@@ -439,7 +439,7 @@ function App() {
     }catch(e){setFileMessage((e as Error).message);return false;}
   };
   const ungroupArray=(groupId:string)=>{
-    setRoofs(rs=>rs.map(r=>{if(r.id!==active.id)return r;const next={...r,obstacles:ungroupObstacleArray(r.obstacles,groupId)};return {...next,layoutSignature:r.layoutSignature===layoutSignatureFor(r,edges,layoutShadowSources(rs,coreEdition))?layoutSignatureFor(next,edges,layoutShadowSources(rs,coreEdition)):r.layoutSignature};}));
+    setRoofs(rs=>rs.map(r=>{if(r.id!==active.id)return r;const next={...r,obstacles:ungroupObstacleArray(r.obstacles,groupId)};return {...next,layoutSignature:r.layoutSignature===layoutSignatureFor(r,edges,layoutShadowSources(rs,true))?layoutSignatureFor(next,edges,layoutShadowSources(rs,true)):r.layoutSignature};}));
     setFileMessage(tx('已解散阵列组'));
   };
   const duplicateActiveRoof=()=>{
@@ -784,13 +784,13 @@ function App() {
     if(!id?.startsWith('@o/')||!previewWorldIds?.includes(id.slice(3))||!elementArrayPreview)return id;
     return '@o/'+active.id+'/'+elementArrayPreview.targetId;
   };
-  const worldZones=useMemo(()=>mode==='top'?worldPanelShadowZones(hasSelection?roofs:[],viewRays,coreEdition):[],[mode,hasSelection,roofs,viewRays]);
-  const winterCheck=useMemo(()=>showWinterCheck&&mode==='3d'&&hasSelection?winterCheckLines(roofs,designRays,coreEdition):undefined,[showWinterCheck,mode,hasSelection,roofs,designRays]);
+  const worldZones=useMemo(()=>mode==='top'?worldPanelShadowZones(hasSelection?roofs:[],viewRays,true):[],[mode,hasSelection,roofs,viewRays]);
+  const winterCheck=useMemo(()=>showWinterCheck&&mode==='3d'&&hasSelection?winterCheckLines(roofs,designRays,true):undefined,[showWinterCheck,mode,hasSelection,roofs,designRays]);
   // The Core canvas draws actual shaded areas separately. Red is reserved for geometry conflicts.
-  const issuesOnCanvas=useMemo(()=>worldIssues(roofs,coreEdition?[]:designRays,false),[roofs,designRays]);
+  const issuesOnCanvas=useMemo(()=>worldIssues(roofs,coreEdition?[]:designRays,true),[roofs,designRays]);
   const View = Three;
-  const shadow=shadowNotice(sunSettings,hasSelection?roofs:[],edges,coreEdition);
-  const pending=useMemo(()=>reportReadiness(roofs,{edge:globalEdge,ridge:globalRidgeEdge},coreEdition),[roofs,globalEdge,globalRidgeEdge]);
+  const shadow=shadowNotice(sunSettings,hasSelection?roofs:[],edges,true);
+  const pending=useMemo(()=>reportReadiness(roofs,{edge:globalEdge,ridge:globalRidgeEdge},true),[roofs,globalEdge,globalRidgeEdge]);
   const openHorizonCalibration=()=>{
     if(horizonDrawing){setImageOpen(false);return;}
     if(!baseImage){const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);}

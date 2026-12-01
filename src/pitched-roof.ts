@@ -124,62 +124,78 @@ export function pitchedLayout(roof:Size,obstacles:Obstacle[],options:{forbidden?
   const stripPositions=(start:number,end:number,direction:1|-1)=>{const values:number[]=[];let boundary=start;while(true){if(direction>0){if(boundary+m.width*kx>end+1e-7)break;values.push(boundary);boundary+=pair+gap*kx;}else{const oneLeft=boundary-m.width*kx;if(oneLeft<end-1e-7)break;const pairLeft=boundary-pair,left=pairLeft>=end-1e-7?pairLeft:oneLeft;values.push(left);boundary=left-gap*kx;}}return values;};
   const workLo=flipWork?-sp.end:sp.start,workHi=flipWork?-sp.start:sp.end,workMid=flipWork?-mid:mid;
 
-  let zs:number[];
-  if(p.kind==='gable'&&slopeAcrossRows){
-   zs=[...rowPositions(workMid-ridge,workLo+edge,-1),...rowPositions(workMid+ridge,workHi-edge,1)];
-  }else if(p.kind==='single'&&slopeAcrossRows){
-   const high=turned?-p.high:p.high;
-   zs=high>0?rowPositions(d/2-ridge,-d/2+edge,-1):rowPositions(-d/2+ridge,d/2-edge,1);
-  }else{
-   zs=rowPositions(-d/2+edge,d/2-edge,1);
-   if(centered&&zs.length){
-    const offset=(d/2-edge-zs.at(-1)!-one/2)/2;
-    zs=zs.map(z=>z+offset);
+  const makeZs=(centerAxis:boolean)=>{
+   if(p.kind==='gable'&&slopeAcrossRows){
+    return [...rowPositions(workMid-ridge,workLo+edge,-1),...rowPositions(workMid+ridge,workHi-edge,1)];
    }
-  }
-  let strips:number[];
-  if(p.kind==='gable'&&!slopeAcrossRows){
-   strips=[...stripPositions(workMid-ridge,workLo+edge,-1),...stripPositions(workMid+ridge,workHi-edge,1)];
-  }else if(p.kind==='single'&&!slopeAcrossRows){
-   strips=p.high>0?stripPositions(w/2-ridge,-w/2+edge,-1):stripPositions(-w/2+ridge,w/2-edge,1);
-  }else{
+   if(p.kind==='single'&&slopeAcrossRows){
+    const high=turned?-p.high:p.high;
+    return high>0?rowPositions(d/2-ridge,-d/2+edge,-1):rowPositions(-d/2+ridge,d/2-edge,1);
+   }
+   const base=rowPositions(-d/2+edge,d/2-edge,1);
+   if(centerAxis&&base.length){
+    const offset=(d/2-edge-base.at(-1)!-one/2)/2;
+    return base.map(z=>z+offset);
+   }
+   return base;
+  };
+  const makeStrips=(centerAxis:boolean)=>{
+   if(p.kind==='gable'&&!slopeAcrossRows){
+    return [...stripPositions(workMid-ridge,workLo+edge,-1),...stripPositions(workMid+ridge,workHi-edge,1)];
+   }
+   if(p.kind==='single'&&!slopeAcrossRows){
+    return p.high>0?stripPositions(w/2-ridge,-w/2+edge,-1):stripPositions(-w/2+ridge,w/2-edge,1);
+   }
    const right=w/2-edge;
-   strips=stripPositions(-w/2+edge,right,1);
-   if(centered&&strips.length){
-    const last=strips.at(-1)!;
+   const base=stripPositions(-w/2+edge,right,1);
+   if(centerAxis&&base.length){
+    const last=base.at(-1)!;
     const lastWidth=last+pair<=right+1e-7?pair:m.width*kx;
     const offset=(right-last-lastWidth)/2;
-    strips=strips.map(x=>x+offset);
+    return base.map(x=>x+offset);
    }
-  }
+   return base;
+  };
   const arrayAt=(x:number,z:number,rows:number,columns:number)=>{
    const c=local(x,z),g=roofGradient(p,c.x,c.z);
    return {...initial,module:{...m},...c,portrait:true,azimuth:turned?270:180,tilt:0,rows,columns,connectedRows:true,surface:{sx:turned?g.sz:g.sx,sz:turned?-g.sx:g.sz,height:roofHeight(roof,p,c.x,c.z)}};
   };
   const maxRight=p.kind==='gable'&&!slopeAcrossRows?workHi-edge:w/2-(p.kind==='single'&&!slopeAcrossRows&&p.high>0?ridge:edge);
-  for(const left of strips){
-   let run:number[]=[],runX=0,runCols=0,runSide=0;
-   const flush=()=>{if(!run.length)return;arrays.push({...arrayAt(runX,(run[0]+run[run.length-1])/2,run.length,runCols),id:`light-${arrays.length+1}`,name:tx('轻质阵列 {0}',arrays.length+1)});run=[];};
-   const allowed=(x:number,z:number,width:number)=>{
-    const c=local(x,z),rect={...c,width,depth:one,yaw:turned?-Math.PI/2:0};
-    if(x+width/2>maxRight+1e-7||roof.outline&&!polygonContains(roof.outline,corners(rect),edge))return false;
-    const coord=corners(rect).map(v=>p.axis==='x'?v.x:v.z),min=Math.min(...coord),max=Math.max(...coord);
-    if(p.kind==='gable'&&(min<sp.start+edge-1e-7||max>sp.end-edge+1e-7||!(max<=mid-ridge+1e-7||min>=mid+ridge-1e-7)))return false;
-    return !obstacles.some(o=>overlaps(rect,o))&&!(options.forbidden??[]).some(zone=>hitsShadow(rect,zone))&&!options.neighborBlocked?.(arrayAt(x,z,1,width===pair?2:1));
-   };
-   for(const z of zs){
-    let cols=2,x=left+pair/2;
-    if(count+2>limit||!allowed(x,z,pair)){
-     cols=1;x=left+m.width*kx/2;
-     if(!allowed(x,z,m.width*kx)){x=left+(m.width+m.gap)*kx+m.width*kx/2;if(!allowed(x,z,m.width*kx)){flush();continue;}}
+  const runSpan=(zs:number[],strips:number[],baseIndex:number,remaining:number)=>{
+   const spanArrays:PVArray[]=[];let spanCount=0,spanCapped=false;
+   for(const left of strips){
+    let run:number[]=[],runX=0,runCols=0,runSide=0;
+    const flush=()=>{if(!run.length)return;spanArrays.push({...arrayAt(runX,(run[0]+run[run.length-1])/2,run.length,runCols),id:`light-${baseIndex+spanArrays.length+1}`,name:tx('轻质阵列 {0}',baseIndex+spanArrays.length+1)});run=[];};
+    const allowed=(x:number,z:number,width:number)=>{
+     const c=local(x,z),rect={...c,width,depth:one,yaw:turned?-Math.PI/2:0};
+     if(x+width/2>maxRight+1e-7||roof.outline&&!polygonContains(roof.outline,corners(rect),edge))return false;
+     const coord=corners(rect).map(v=>p.axis==='x'?v.x:v.z),min=Math.min(...coord),max=Math.max(...coord);
+     if(p.kind==='gable'&&(min<sp.start+edge-1e-7||max>sp.end-edge+1e-7||!(max<=mid-ridge+1e-7||min>=mid+ridge-1e-7)))return false;
+     return !obstacles.some(o=>overlaps(rect,o))&&!(options.forbidden??[]).some(zone=>hitsShadow(rect,zone))&&!options.neighborBlocked?.(arrayAt(x,z,1,width===pair?2:1));
+    };
+    for(const z of zs){
+     let cols=2,x=left+pair/2;
+     if(spanCount+2>remaining||!allowed(x,z,pair)){
+      cols=1;x=left+m.width*kx/2;
+      if(!allowed(x,z,m.width*kx)){x=left+(m.width+m.gap)*kx+m.width*kx/2;if(!allowed(x,z,m.width*kx)){flush();continue;}}
+     }
+     if(spanCount+cols>remaining){flush();spanCapped=true;return {spanArrays,spanCount,spanCapped};}
+     const c=local(x,z),side=p.kind==='gable'?(spanIndex*2+(c[p.axis]<mid?0:1)):0;
+     if(run.length&&(cols!==runCols||x!==runX||side!==runSide))flush();
+     runX=x;runCols=cols;runSide=side;run.push(z);spanCount+=cols;
     }
-    if(count+cols>limit){flush();capped=true;return {arrays,count,capped,rowGap:0,actual:0,recommended:0,shortened:false};}
-    const c=local(x,z),side=p.kind==='gable'?(spanIndex*2+(c[p.axis]<mid?0:1)):0;
-    if(run.length&&(cols!==runCols||x!==runX||side!==runSide))flush();
-    runX=x;runCols=cols;runSide=side;run.push(z);count+=cols;
+    flush();
    }
-   flush();
+   return {spanArrays,spanCount,spanCapped};
+  };
+  let best=runSpan(makeZs(centered),makeStrips(centered),arrays.length,limit-count);
+  if(centered&&(obstacles.length>0||!!options.neighborBlocked||!!(options.forbidden?.length)||!!roof.outline)&&!best.spanCapped){
+   const edgeRun=runSpan(makeZs(false),makeStrips(false),arrays.length,limit-count);
+   if(edgeRun.spanCount>best.spanCount)best=edgeRun;
   }
+  arrays.push(...best.spanArrays);
+  count+=best.spanCount;
+  if(best.spanCapped){capped=true;return {arrays,count,capped,rowGap:0,actual:0,recommended:0,shortened:false};}
  }
 
  return {arrays,count,capped,rowGap:0,actual:0,recommended:0,shortened:false};

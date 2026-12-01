@@ -11,7 +11,7 @@ import {projectStatistics} from './project-statistics';
 import {needsLayoutUpdate,type Edges} from './layout-state';
 import type {RoofDesign} from './roof-project';
 export const escapeHtml=(v:unknown)=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-export function reportReadiness(roofs:RoofDesign[],edge:Edges,includeNeighborShadows=false){
+export function reportReadiness(roofs:RoofDesign[],edge:Edges,includeNeighborShadows=true){
  const sources=layoutShadowSources(roofs,includeNeighborShadows);
  return roofs.filter(r=>{
   if(r.shadingOnly)return false;

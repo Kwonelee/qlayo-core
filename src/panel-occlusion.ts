@@ -78,7 +78,7 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
   }
   if(cache.size>=64)cache.delete(cache.keys().next().value!);cache.set(key,result);return result;
  }
- function evaluate(a:Params,collect:boolean):ShadowZone[]|boolean{
+ function evaluate(a:Params,collect:boolean,separate=false):ShadowZone[]|boolean{
   if(!casters.length||!sunlight.length)return collect?[]:false;
   const g=geometry(a),ct=Math.cos(g.tilt),st=Math.sin(g.tilt),cr=Math.cos(g.roll),sr=Math.sin(g.roll),cy=Math.cos(g.yaw),sy=Math.sin(g.yaw);
   const ny=ct*cr,sx=-(-sr*cy+st*cr*sy)/ny,sz=-(sr*sy+st*cr*cy)/ny;
@@ -86,6 +86,7 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
   const rotate=(x:number,y:number,z:number):Vertex=>{const u=cr*x-sr*y,v=ct*(sr*x+cr*y)-st*z,w=st*(sr*x+cr*y)+ct*z;return {x:u*cy+w*sy,y:v,z:-u*sy+w*cy};};
   const corners3=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,z])=>rotate(x*g.w/2,0,z*g.l/2));
   const regions=new Map<string,{name:string;points:Point[]}>();
+  let fragment=0;
   for(let i=0;i<g.panels.length;i++){
    const p=g.panels[i],center={x:a.x+p.x*cy+p.z*sy,y:p.y+lift,z:a.z-p.x*sy+p.z*cy};
    const plane={sx,sz,h:center.y-sx*center.x-sz*center.z},module=convexHull(corners3.map(v=>({x:center.x+v.x,z:center.z+v.z}))),box=bounds(module);
@@ -93,11 +94,12 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
     if(!overlap(box,projection))continue;
     const clipped=clipConvex(projection.points,module);if(!clipped.length)continue;
     if(!collect)return true;
-    const key=`${projection.id}/${i}`,existing=regions.get(key);if(existing)existing.points.push(...clipped);else regions.set(key,{name:projection.name,points:clipped});
+    const key=separate?`${projection.id}/${i}/${fragment++}`:`${projection.id}/${i}`;
+    if(!regions.has(key))regions.set(key,{name:projection.name,points:clipped});
    }
   }
   if(!collect)return false;
-  return [...regions].map(([id,region])=>({id:`panel-shadow-${id}`,name:`${region.name} · ${rays.envelopes?'阴影校核':rays.length>1?'冬至采样':'当前'}组件遮挡`,points:convexHull(region.points),topOnly:true}));
+  return [...regions].map(([id,region])=>({id:`panel-shadow-${id}`,name:`${region.name} · ${rays.custom?'阴影校核':rays.length>1?'冬至采样':'当前'}组件遮挡`,points:region.points,topOnly:true}));
  }
  function planeRegions(plane:Plane,boundary:Point[]):ShadowZone[]{
   const clip=convexHull(boundary),box=bounds(clip);
@@ -107,5 +109,5 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
    return points.length?[{id:projection.id,name:projection.name,points}]:[];
   });
  }
- return {blocked:(a:Params)=>evaluate(a,false) as boolean,regions:(a:Params)=>evaluate(a,true) as ShadowZone[],planeRegions};
+ return {blocked:(a:Params)=>evaluate(a,false) as boolean,regions:(a:Params,separate=false)=>evaluate(a,true,separate) as ShadowZone[],planeRegions};
 }

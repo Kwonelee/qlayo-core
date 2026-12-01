@@ -55,7 +55,13 @@ export function pitchedShadowZones(roof:Footprint,objects:Obstacle[],pitch:RoofP
      const q={x:p.x-t*sun.x,z:p.z-t*sun.z};
      return q[axis]>=pl.lo-1e-7&&q[axis]<=pl.hi+1e-7?[{...q,t}]:[];
     }).sort((a,b)=>a.t-b.t);
-    return candidates[0]??(referenceHeight>0&&top<=roofHeight(roof,pitch,p.x,p.z)+referenceHeight?p:{x:p.x-sun.x*Math.hypot(roof.width,roof.depth)*100,z:p.z-sun.z*Math.hypot(roof.width,roof.depth)*100});
+    if(candidates.length)return candidates[0];
+    if(referenceHeight>0&&top<=roofHeight(roof,pitch,p.x,p.z)+referenceHeight)return p;
+    // A ray that misses the finite slopes can only shade this roof until it
+    // descends below its lowest receiving surface. Clip the hull afterwards.
+    const lowestReceiver=pitch.eave-3.5+referenceHeight;
+    const t=Math.max(0,(top-lowestReceiver)/sun.y);
+    return {x:p.x-t*sun.x,z:p.z-t*sun.z};
    });
   });
   const points=clipRoof(convexHull([...base,...projected]),roof);

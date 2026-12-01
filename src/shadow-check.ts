@@ -36,10 +36,11 @@ const rayCache=new Map<string,ShadowRays>();
 function customRays(w:ShadowWindow):ShadowRays{
  const from=minutes(w.start),to=minutes(w.end),midnights=w.days==='year'?Date.UTC(Number(w.date.slice(0,4)),0,1):Date.parse(w.date+'T00:00:00Z');
  const limit=w.days==='year'?Date.UTC(Number(w.date.slice(0,4))+1,0,1):midnights+dayMs;
+ const step=w.days==='year'?shadowSampleMinutes:1;
  const buckets=Array.from({length:sectors},()=>[] as {x:number;z:number}[]);
  for(let day=midnights;day<limit;day+=dayMs){
   const clock=localDayClock(day,w.utcOffset,w.timeZone);
-  for(let minute=from;;minute=Math.min(to,minute+shadowSampleMinutes)){
+  for(let minute=from;;minute=Math.min(to,minute+step)){
    for(const instant of clock(minute)){
     const s=sunAtInstant(w,instant);
     if(s.y>1e-6)buckets[Math.floor(s.azimuth*sectors/360)%sectors].push({x:s.x/s.y,z:s.z/s.y});
@@ -50,7 +51,7 @@ function customRays(w:ShadowWindow):ShadowRays{
  // In horizontal projective coordinates the directional extrema bound every sampled ray.
  // Small azimuth sectors avoid bridging shadows from opposite sides of the roof.
  const envelopes=buckets.filter(b=>b.length).map(b=>convexHull(b).map((p):SunRay=>({...p,y:1})));
- return Object.assign(envelopes.flat(),{envelopes});
+ return Object.assign(envelopes.flat(),{envelopes,custom:true});
 }
 
 export function layoutShadowRays(o:ShadowLayoutSettings):ShadowRays{
