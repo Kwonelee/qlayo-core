@@ -32,6 +32,12 @@ npm run preview
 
 网站入口是 `dist/index.html`。部署时上传整个 `dist/` 目录，包含 PDF 渲染资源、字体许可和第三方声明。支持静态站点根路径及子路径。最近项目存放在当前浏览器，重要项目请另存为 JSON 文件。
 
+## Windows 桌面版
+
+在 Windows x64 上运行 `npm ci` 后执行 `npm run desktop:pack`。`release/` 中会生成 `Qlayo-Core-<版本>-Windows-x64-Setup.exe` 和免安装 ZIP。
+
+安装后可从开始菜单或桌面启动。使用免安装版时，完整解压 ZIP，再运行目录里的 `Qlayo Core.exe`。两种方式都无需预装 Node.js 或 Git。桌面版独立保存最近项目，浏览器中的已有项目可先保存为 JSON，再在桌面版打开。Windows 程序未配置发布者代码签名。
+
 ## 使用许可
 
 Qlayo Core 源码公开，沿用 PVLANE 的 PolyForm Noncommercial License 1.0.0 和商业展示补充许可。允许非商业使用，也允许在商业场合演示软件和展示其输出。收费开发、软件交付、托管等商业用途须按条款取得书面授权。

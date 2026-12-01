@@ -61,11 +61,19 @@ export function parseWorkspace(text:string):WorkspaceFile {
  return p;
 }
 export type SaveHandle={name:string;createWritable:()=>Promise<{write:(data:Blob)=>Promise<void>;close:()=>Promise<void>}>};
-export type WorkspaceSaveTarget={handle?:SaveHandle;name?:string};
+export type WorkspaceSaveTarget={handle?:SaveHandle;name?:string;desktopToken?:string};
+type DesktopProjectSave=(content:string,suggestedName:string,token?:string)=>Promise<{name:string;token:string}|null>;
 export async function downloadWorkspace(p:WorkspaceFile,target?:WorkspaceSaveTarget):Promise<string|null>{
+ const suggestedName=target?.name??`${p.name.replace(/[\\/:*?"<>|]/g,'_')||tx('光伏方案')}.json`;
+ const desktop=(window as Window & {qlayoDesktop?:{saveProject:DesktopProjectSave}}).qlayoDesktop;
+ if(desktop){
+  const saved=await desktop.saveProject(JSON.stringify(p),suggestedName,target?.desktopToken);
+  if(!saved)return null;
+  if(target){target.name=saved.name;target.desktopToken=saved.token;}
+  return saved.name;
+ }
  const picker=(window as unknown as {showSaveFilePicker?:(options:unknown)=>Promise<SaveHandle>}).showSaveFilePicker;
  if(!picker&&!target?.handle)throw new Error(tx('当前浏览器不支持选择保存位置，请在 Chrome 或 Edge 中打开本项目后保存。'));
- const suggestedName=target?.name??`${p.name.replace(/[\\/:*?"<>|]/g,'_')||tx('光伏方案')}.json`;
  try{
   const handle=target?.handle??await picker!.call(window,{suggestedName,types:[{description:tx('光伏项目 JSON'),accept:{'application/json':['.json']}}],excludeAcceptAllOption:true});
   const file=await handle.createWritable();
