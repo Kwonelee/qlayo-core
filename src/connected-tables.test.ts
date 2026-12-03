@@ -75,3 +75,26 @@ it('keeps the surviving high row at the same height as the neighboring full tabl
   expect(partial!.z+geometry(partial!).panels[0].z).toBeCloseTo(full!.z+geometry(full!).panels[0].z);
   expect(geometry(partial!).panels[0].y).toBeCloseTo(geometry(full!).panels[0].y);
 });
+
+it('fills the low side of a diagonal roof edge while keeping the original connected plane',()=>{
+  const tilt=20, halfDepth=2*Math.cos(tilt*Math.PI/180);
+  const roof={width:12,depth:2*halfDepth,outline:[
+    {x:-6,z:-halfDepth},{x:0,z:-halfDepth},{x:6,z:halfDepth/2},
+    {x:6,z:halfDepth},{x:-6,z:halfDepth},
+  ]};
+  const {arrays,count}=autoLayout(roof,[],{
+    ...options,module:{width:1,length:1,power:500,gap:0},tilt,tableRows:4,
+    edge:0,gap:0,wallHeight:0,azimuth:180,spacingMode:'manual',rowGap:0,
+  });
+  expect(count).toBeGreaterThan(24);
+  const full=arrays.find(a=>a.rows===4)!;
+  const low=arrays.find(a=>a.rows<4&&a.x>0)!;
+  expect(full).toBeDefined();
+  expect(low).toBeDefined();
+  expect(low.tableHeightOffset).toBe(0);
+  const lowEdge=(a:typeof full)=>a.z+geometry(a).depth/2;
+  const lastPanelHeight=(a:typeof full)=>geometry(a).panels.at(-1)!.y;
+  expect(lowEdge(low)).toBeCloseTo(lowEdge(full));
+  expect(lastPanelHeight(low)).toBeCloseTo(lastPanelHeight(full));
+  expect(detect(arrays,[],roof)).toEqual([]);
+});

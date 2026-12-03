@@ -73,7 +73,7 @@ export function tableSpacing(options: LayoutOptions,roof?:Footprint) {
   return { recommended, actual, shortened: actual < recommended };
 }
 
-// Scan whole connected table strips; an obstacle excludes all rows in that strip.
+// Scan connected table strips, shortening individual columns where clearance is limited.
 function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutOptions,neighbors:readonly ShadowCaster[]=[]) {
   const rays=layoutShadowRays(options),yaw=options.roofYaw??0;
   const selfCasters=options.pitch?.kind==='gable'&&options.pitch.spans&&options.pitch.spans.length>1?gableSelfShadowCasters(roof,options.pitch,tx('相邻坡面')):[];
@@ -115,9 +115,9 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
   const right=Math.min(localRoof.width/2-options.edge,scanArea?Math.max(...scanArea.map(p=>p.x)):Infinity),bottom=Math.min(localRoof.depth/2-options.edge,scanArea?Math.max(...scanArea.map(p=>p.z)):Infinity);
   const limit=options.limit??MAX_PROJECT_PANELS;
   const bandGeometry=Array.from({length:rows},(_,i)=>geometry({...template,rows:i+1}));
-  const scan=(step:1|-1,xOffset=0,fromBottom=false)=>{
+  const scan=(step:1|-1,xOffset=0,fromBottom=false,tryBothEnds=false)=>{
     const arrays:PVArray[]=[];
-    let count=0,leadingDistance=0;
+    let count=0,leadingDistance=0,hasPartialColumns=false;
     const rowSpecs:{z:number;bandRows:number;g:typeof bandGeometry[number]}[]=[];
     if(!fromBottom){
       for(let top=start;top<bottom;){
@@ -142,30 +142,47 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
     for(const {z,bandRows,g} of rowSpecs){
       const bandTemplate={...template,rows:bandRows};
       const tableHeightOffset=(chosen:number)=>(bandRows-chosen)*(g.l+module.gap)*Math.sin(g.tilt);
-      let run:number[]=[],runRows=bandRows,runZ=z,firstFullDistance:number|undefined;
+      let run:number[]=[],runRows=bandRows,runZ=z,runHeightOffset=0,firstFullDistance:number|undefined;
       const flush=()=>{
         if(!run.length)return;
-        arrays.push({...bandTemplate,rows:runRows,...(runRows<bandRows?{tableHeightOffset:tableHeightOffset(runRows)}:{}),id:`auto-${arrays.length+1}`,name:tx('阵列 {0}',arrays.length+1),...local((run[0]+run[run.length-1])/2,runZ),columns:run.length});
+        arrays.push({...bandTemplate,rows:runRows,...(runRows<bandRows?{tableHeightOffset:runHeightOffset}:{}),id:`auto-${arrays.length+1}`,name:tx('阵列 {0}',arrays.length+1),...local((run[0]+run[run.length-1])/2,runZ),columns:run.length});
         run=[];
+      };
+      const fits=(x:number,centerZ:number,chosenRows:number,heightOffset:number)=>{
+        const position=local(x,centerZ);
+        const candidate={...position,width:g.w,depth:bandGeometry[chosenRows-1].depth,yaw:g.yaw};
+        const points=area||boundary?corners(candidate):[];
+        return (!area||polygonContains(area,points))
+          &&(!boundary||polygonContains(boundary,points,options.edge))
+          &&!obstacles.some(o=>overlaps(candidate,o))
+          &&!occlusion.blocked({...bandTemplate,...position,rows:chosenRows,tableHeightOffset:heightOffset});
       };
       const begin=(step===1?left+g.w/2:right-g.w/2)+step*xOffset;
       const end=step===1?right-g.w/2:left+g.w/2;
       if(step*(end-begin)<-1e-7)break;
       for(let x=begin;step*(x-end)<=1e-7;){
-        let chosen=bandRows,chosenZ=z;
+        let chosen=bandRows,chosenZ=z,chosenHeightOffset=0;
         for(;chosen>0;chosen--){
-          const depth=bandGeometry[chosen-1].depth;
-          chosenZ=z-g.depth/2+depth/2;
-          const position=local(x,chosenZ),candidate={...position,width:g.w,depth,yaw:g.yaw};
-          if((!area||polygonContains(area,corners(candidate)))&&(!boundary||polygonContains(boundary,corners(candidate),options.edge))&&!obstacles.some(o=>overlaps(candidate,o))&&!occlusion.blocked({...bandTemplate,...position,rows:chosen,tableHeightOffset:tableHeightOffset(chosen)}))break;
+          const halfDepth=bandGeometry[chosen-1].depth/2;
+          chosenZ=z-g.depth/2+halfDepth;
+          chosenHeightOffset=tableHeightOffset(chosen);
+          if(fits(x,chosenZ,chosen,chosenHeightOffset))break;
+          // The opposite end keeps the original low edge and needs no height offset.
+          const oppositeZ=z+g.depth/2-halfDepth;
+          if(tryBothEnds&&chosen<bandRows&&fits(x,oppositeZ,chosen,0)){
+            chosenZ=oppositeZ;
+            chosenHeightOffset=0;
+            break;
+          }
         }
+        hasPartialColumns ||= bandRows>1&&chosen<bandRows;
         let full=false;
         if(!chosen)flush();
         else{
           if(chosen===bandRows)firstFullDistance??=Math.abs(x-(step===1?left+g.w/2:right-g.w/2));
-          if(count+chosen>limit){flush();return {arrays,count,capped:true,leadingDistance:leadingDistance+(firstFullDistance??Math.abs(end-begin))};}
-          if(run.length&&chosen!==runRows)flush();
-          runRows=chosen;runZ=chosenZ;run.push(x);count+=chosen;
+          if(count+chosen>limit){flush();return {arrays,count,capped:true,hasPartialColumns,leadingDistance:leadingDistance+(firstFullDistance??Math.abs(end-begin))};}
+          if(run.length&&(chosen!==runRows||chosenZ!==runZ))flush();
+          runRows=chosen;runZ=chosenZ;runHeightOffset=chosenHeightOffset;run.push(x);count+=chosen;
           full=run.length===options.maxColumns;
           if(full)flush();
         }
@@ -175,39 +192,49 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
       flush();
       leadingDistance+=firstFullDistance??Math.abs(end-begin);
     }
-    return {arrays,count,capped:false,leadingDistance};
+    return {arrays,count,capped:false,hasPartialColumns,leadingDistance};
   };
   const score=(candidate:ReturnType<typeof scan>)=>{
    const arrays=options.removeIsolated?removeIsolatedPanels(candidate.arrays):candidate.arrays;
    const panels=(a:PVArray)=>a.rows*a.columns;
-   return [
-    arrays.reduce((total,a)=>total+panels(a),0),
-    arrays.reduce((total,a)=>total+(a.columns===options.maxColumns?panels(a):0),0),
-    arrays.reduce((total,a)=>total+(a.rows===rows?panels(a):0),0),
-    -Math.round(candidate.leadingDistance*1000),
-    -arrays.length,
-   ];
+   return {
+    packing:[
+     arrays.reduce((total,a)=>total+panels(a),0),
+     arrays.reduce((total,a)=>total+(a.columns===options.maxColumns?panels(a):0),0),
+     arrays.reduce((total,a)=>total+(a.rows===rows?panels(a):0),0),
+    ],
+    distance:-Math.round(candidate.leadingDistance*1000),
+    groups:-arrays.length,
+   };
   };
   const better=(a:number[],b:number[])=>{
    const i=a.findIndex((value,index)=>value!==b[index]);
    return i>=0&&a[i]>b[i];
   };
-  let best=scan(1),bestScore=score(best);
-  const tryCandidate=(candidate:ReturnType<typeof scan>)=>{
+  let best=scan(1),bestScore=score(best),hasPartialColumns=best.hasPartialColumns;
+  const tryCandidate=(candidate:ReturnType<typeof scan>,tryBothEnds:boolean)=>{
+   hasPartialColumns ||= candidate.hasPartialColumns;
    const s=score(candidate);
-   if(better(s,bestScore)){best=candidate;bestScore=s;}
+   const rank=(result:typeof s)=>tryBothEnds?[...result.packing,result.groups]:[...result.packing,result.distance,result.groups];
+   if(better(rank(s),rank(bestScore))){best=candidate;bestScore=s;}
   };
-  tryCandidate(scan(-1));
   const obstructed=obstacles.length>0||(options.wallHeight??.32)>0||neighbors.length>0||!!boundary||!!area;
-  if(!best.capped&&obstructed){
-   tryCandidate(scan(1,0,true));
-   tryCandidate(scan(-1,0,true));
+  const tryAdditionalPhases=(tryBothEnds:boolean)=>{
+   tryCandidate(scan(1,0,true,tryBothEnds),tryBothEnds);
+   tryCandidate(scan(-1,0,true,tryBothEnds),tryBothEnds);
    const colPitch=bandGeometry[0].w+module.gap;
    for(let phase=1;phase<8;phase++){
     const offset=phase*colPitch/8;
-    tryCandidate(scan(1,offset,false));
-    tryCandidate(scan(-1,offset,false));
+    tryCandidate(scan(1,offset,false,tryBothEnds),tryBothEnds);
+    tryCandidate(scan(-1,offset,false,tryBothEnds),tryBothEnds);
    }
+  };
+  tryCandidate(scan(-1),false);
+  if(!best.capped&&obstructed)tryAdditionalPhases(false);
+  if(hasPartialColumns&&bestScore.packing[0]<limit){
+   tryCandidate(scan(1,0,false,true),true);
+   tryCandidate(scan(-1,0,false,true),true);
+   if(obstructed)tryAdditionalPhases(true);
   }
   const arrays=options.alignment==='center'?centerLayout(best.arrays,roof,options.edge,obstacles,[],area,occlusion.blocked):best.arrays;
   return {arrays,count:best.count,capped:best.capped,rowGap,...spacing};
